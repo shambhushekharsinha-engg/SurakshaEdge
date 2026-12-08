@@ -195,10 +195,22 @@ class AlertDispatcher:
 
         return success
 
+    @staticmethod
+    def _post_url(url: str, data: bytes, headers: Dict[str, str], timeout: int = 8) -> tuple[int, bytes]:
+        """POST bytes to an HTTP/HTTPS URL after validating scheme (blocks file:/ etc.)."""
+        import urllib.parse
+        import urllib.request
+
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme not in ("http", "https"):
+            raise ValueError(f"Unsupported URL scheme: {parsed.scheme!r}")
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
+            return int(resp.status), resp.read()
+
     def _send_fast2sms(self, payload: DispatchPayload) -> bool:
         """Send SMS via Fast2SMS API (Indian carrier — no international DLT required)."""
         try:
-            import urllib.request
             recipients = ",".join(self._cfg.get("sms_recipients", []))
             if not recipients:
                 return False
@@ -210,22 +222,20 @@ class AlertDispatcher:
                 "language": "english",
                 "numbers": recipients,
             }).encode()
-            req = urllib.request.Request(
+            _, body = self._post_url(
                 "https://www.fast2sms.com/dev/bulkV2",
                 data=data,
                 headers={
                     "authorization": self._cfg["sms_api_key"],
                     "Content-Type": "application/json",
                 },
-                method="POST",
             )
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                result = json.loads(resp.read())
-                if result.get("return") is True:
-                    logger.info("[Dispatch] Fast2SMS sent OK to %s", recipients)
-                    return True
-                logger.warning("[Dispatch] Fast2SMS returned: %s", result)
-                return False
+            result = json.loads(body)
+            if result.get("return") is True:
+                logger.info("[Dispatch] Fast2SMS sent OK to %s", recipients)
+                return True
+            logger.warning("[Dispatch] Fast2SMS returned: %s", result)
+            return False
         except Exception as exc:
             logger.warning("[Dispatch] Fast2SMS error: %s", exc)
             return False
@@ -234,7 +244,8 @@ class AlertDispatcher:
         """Send SMS via Twilio REST API."""
         try:
             import base64
-            import urllib.request
+            import urllib.parse
+
             sid = self._cfg["twilio_sid"]
             token = self._cfg["twilio_token"]
             from_num = self._cfg.get("twilio_from", "+15005550006")
@@ -244,15 +255,13 @@ class AlertDispatcher:
             auth = base64.b64encode(f"{sid}:{token}".encode()).decode()
             for to_num in recipients:
                 data = f"Body={urllib.parse.quote(payload.to_sms_text())}&From={from_num}&To={to_num}".encode()
-                req = urllib.request.Request(
+                _, body = self._post_url(
                     f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json",
                     data=data,
                     headers={"Authorization": f"Basic {auth}"},
-                    method="POST",
                 )
-                with urllib.request.urlopen(req, timeout=8) as resp:
-                    result = json.loads(resp.read())
-                    logger.info("[Dispatch] Twilio SMS SID: %s", result.get("sid", "?"))
+                result = json.loads(body)
+                logger.info("[Dispatch] Twilio SMS SID: %s", result.get("sid", "?"))
             return True
         except Exception as exc:
             logger.warning("[Dispatch] Twilio error: %s", exc)
@@ -261,17 +270,11 @@ class AlertDispatcher:
     def _send_webhook(self, payload: DispatchPayload) -> bool:
         """POST alert JSON to any generic HTTP webhook."""
         try:
-            import urllib.request
             url = self._cfg["webhook_url"]
             data = payload.to_json().encode()
-            req = urllib.request.Request(
-                url, data=data,
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                logger.info("[Dispatch] Webhook responded: HTTP %d", resp.status)
-                return 200 <= resp.status < 300
+            status, _ = self._post_url(url, data=data, headers={"Content-Type": "application/json"})
+            logger.info("[Dispatch] Webhook responded: HTTP %d", status)
+            return 200 <= status < 300
         except Exception as exc:
             logger.warning("[Dispatch] Webhook error: %s", exc)
             return False
