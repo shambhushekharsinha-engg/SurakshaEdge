@@ -13,6 +13,8 @@ services:
         value: demo-token
       - key: SURAKSHA_CONFIG
         value: configs/demo.yaml
+      - key: SURAKSHA_DEMO_MODE
+        value: "1"
       - key: SURAKSHA_PRODUCTION
         value: "false"
       - key: SURAKSHA_KEY

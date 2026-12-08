@@ -72,7 +72,13 @@ logs/
 *.h5
 
 # Media & archives
+data/raw/
+data/clips/
+!data/clips/synthetic_short.mp4
+data/audio/
 *.mp4
+!data/clips/synthetic_short.mp4
+*.wav
 *.avi
 *.mov
 *.zip
@@ -84,6 +90,12 @@ scratch/
 tmp/
 temp/
 AGENTS.md
+scripts/_fix_viva.py
+scripts/patch_dashboard_arch.py
+GITHUB_PUSH_INSTRUCTIONS.md
+results/tmp/
+results/events.db
+results/audit.jsonl
 
 # Docker
 *.env.docker

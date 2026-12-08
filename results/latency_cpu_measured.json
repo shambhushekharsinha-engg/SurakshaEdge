@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-09T00:05:59",
+  "machine": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "python": "3.13.3",
+    "device_requested": "cpu",
+    "cpu_count": 12,
+    "torch": "2.13.0+cpu",
+    "cuda_available": false,
+    "ultralytics": "8.4.92"
+  },
+  "settings": {
+    "model": "models/yolov8n-pose.pt",
+    "imgsz": 640,
+    "frames": 60,
+    "warmup": 10,
+    "source": "data/clips/synthetic_short.mp4"
+  },
+  "inference_ms": {
+    "p50": 70.6231500003014,
+    "p95": 105.38740499960113,
+    "p99": 129.8416659998291,
+    "mean": 75.71673833337324
+  },
+  "total_ms": {
+    "p50": 73.15090000000001,
+    "p95": 108.099455,
+    "p99": 132.76570499999985,
+    "mean": 78.54194000000001
+  }
+}

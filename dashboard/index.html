@@ -1439,6 +1439,11 @@
 </head>
 <body class="tab-map">
 
+<!-- ===== SIMULATION DISCLOSURE BANNER ===== -->
+<div id="sim-badge" hidden style="background:#b45309;color:#fff;text-align:center;font:600 11.5px system-ui,sans-serif;padding:4px 12px;letter-spacing:.02em;flex-shrink:0;border-bottom:1px solid rgba(255,255,255,0.18);">
+  ⚠ SIMULATION MODE: No live camera or microphone connected — alert events, skeleton animations, and CAD visuals are illustrative demonstrations.
+</div>
+
 <!-- ===== STROBE ===== -->
 <div id="strobe"></div>
 
@@ -1450,7 +1455,7 @@
   </div>
   <div class="live-badge" style="margin-left:8px;">
     <div class="live-dot"></div>
-    <span class="live-text">LIVE</span>
+    <span class="live-text" id="live-mode-text">LIVE</span>
   </div>
   <div class="ws-badge" style="margin-left:8px;">
     <div class="status-dot" id="status-dot"></div>
@@ -1466,8 +1471,8 @@
     <span id="api-status-text" style="color:#64748b;">API /docs</span>
   </a>
   <div class="header-spacer"></div>
-  <button class="header-btn accent-live" onclick="openCamModal('gate-1')" aria-label="View Live CCTV Feed for Gate 1" title="Live Edge Camera Stream"><span style="color:#22c55e">●</span> Live CCTV</button>
-  <button class="header-btn accent-cad" onclick="openCadModal()" aria-label="View Hardware CAD Design" title="Hardware Node & 3D CAD Blueprint">📐 Hardware CAD</button>
+  <button class="header-btn accent-live" onclick="openCamModal('gate-1')" aria-label="View Illustrative CCTV Skeleton Demo for Gate 1" title="Illustrative CCTV &amp; Skeleton Inspector"><span style="color:#22c55e">●</span> CCTV Demo</button>
+  <button class="header-btn accent-cad" onclick="openCadModal()" aria-label="View Concept Enclosure Design" title="Concept Enclosure Render (Not Built) &amp; Retrofit Cost">📐 Concept CAD</button>
   <button class="header-btn accent-bench" onclick="openBenchmarkModal()" aria-label="View Benchmark Results" title="Engineering Calculations & Benchmarks">📊 Benchmarks</button>
   <a href="https://github.com/shambhushekharsinha-engg/SurakshaEdge" target="_blank" class="header-btn" title="View Source Code on GitHub" style="text-decoration:none;color:inherit;"><svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style="vertical-align:-2px;"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> GitHub</a>
   <button class="header-btn" id="arch-inspect-btn" onclick="openArchModal()" title="Pipeline Architecture Inspector &amp; DPDP Compliance" style="border-color:#a855f7;color:#a855f7;">🔬 Inspect</button>
@@ -1495,7 +1500,7 @@
   </div>
   <div class="stat-item">
     <span>Tests</span>
-    <span class="stat-badge green">51/51 PASSED ✓</span>
+    <span class="stat-badge green">59/59 PASSED ✓</span>
   </div>
   <div class="stat-item">
     <span class="stat-badge muted">🔒 ZERO-PERSIST RAM</span>
@@ -1537,24 +1542,24 @@
     <!-- Executive Overview Card -->
     <div id="exec-summary-card" class="exec-summary-card">
       <div class="exec-card-header">
-        <span class="exec-card-tag">⚡ 100% ON-DEVICE EDGE AI</span>
-        <span class="exec-card-pill">DPDP Act 2023 Compliant</span>
+        <span class="exec-card-tag">⚡ SOFTWARE-ONLY EDGE AI</span>
+        <span class="exec-card-pill">DPDP Principles Aligned</span>
       </div>
       <div class="exec-card-body">
         <strong>Dual-Signal Fusion Sentinel</strong>: Vision Kinematics (<em>K<sub>t</sub></em> &ge; 0.62) &times; Audio Distress (<em>S<sub>t</sub></em> &ge; 0.70) gated within <strong>1.5s</strong> window. Zero video disk writes.
       </div>
       <div class="exec-card-metrics">
         <div class="em-item">
-          <span class="em-val">89.4 ms</span>
-          <span class="em-lbl">Pipeline Latency</span>
+          <span class="em-val">&lt; 450 ms</span>
+          <span class="em-lbl">Target Ceiling</span>
         </div>
         <div class="em-item">
-          <span class="em-val">18.2 FPS</span>
-          <span class="em-lbl">CPU Ingest</span>
+          <span class="em-val">₹ 0 Capex</span>
+          <span class="em-lbl">Software Retrofit</span>
         </div>
         <div class="em-item">
-          <span class="em-val">5 Nodes</span>
-          <span class="em-lbl">GNIOT Campus</span>
+          <span class="em-val">59 / 59</span>
+          <span class="em-lbl">CI Tests Passing</span>
         </div>
       </div>
     </div>
@@ -1935,9 +1940,9 @@
     <div class="modal-header">
       <div style="display:flex;align-items:center;gap:10px;">
         <span class="live-dot" style="width:10px;height:10px;"></span>
-        <h2 style="font-size:1rem;font-weight:700;margin:0;">Live Edge CCTV Stream & AI Skeleton Inspector</h2>
+        <h2 style="font-size:1rem;font-weight:700;margin:0;">CCTV &amp; AI Skeleton Inspector (Illustrative Demo Animation)</h2>
         <span class="stat-badge blue" style="font-size:.65rem;">YOLOv8n-Pose (COCO-17)</span>
-        <span class="stat-badge green" style="font-size:.65rem;">MFCC-CNN Active</span>
+        <span class="stat-badge amber" id="cam-modal-audio-badge" style="font-size:.65rem;">Audio: Check /health</span>
       </div>
       <button class="modal-close" onclick="closeCamModal()">✕</button>
     </div>
@@ -1976,8 +1981,8 @@
             <div class="telem-bar"><div id="bar-vw" style="width:12%;background:#3b82f6;"></div></div>
 
             <div class="telem-row" style="margin-top:6px;">
-              <span>Angular Accel (<i>A<sub>j</sub></i>):</span>
-              <span id="hud-aj" style="color:#60a5fa;font-weight:700;">0.8 rad/s²</span>
+              <span>Angular Velocity (<i>A<sub>j</sub></i>):</span>
+              <span id="hud-aj" style="color:#60a5fa;font-weight:700;">0.8 rad/s</span>
             </div>
             <div class="telem-bar"><div id="bar-aj" style="width:8%;background:#3b82f6;"></div></div>
 
@@ -2002,7 +2007,7 @@
             </div>
             <canvas id="spectrogram-canvas" width="280" height="60" style="width:100%;height:60px;background:#050811;border-radius:4px;display:block;margin-top:4px;"></canvas>
             <div class="telem-row" style="margin-top:6px;">
-              <span>Scream Confidence ($S_t$):</span>
+              <span>Scream Confidence (<i>S<sub>t</sub></i>):</span>
               <span id="hud-st" style="font-weight:700;color:#22c55e;">0.04</span>
             </div>
             <div class="telem-bar"><div id="bar-st" style="width:4%;background:#22c55e;"></div></div>
@@ -2026,9 +2031,9 @@
     <div class="modal-header">
       <div style="display:flex;align-items:center;gap:10px;">
         <span style="font-size:1.2rem;">📐</span>
-        <h2 style="font-size:1rem;font-weight:700;margin:0;">Hardware Architecture & 3D Enclosure Blueprint</h2>
-        <span class="stat-badge blue" style="font-size:.65rem;">IP66 Weatherproof</span>
-        <span class="stat-badge green" style="font-size:.65rem;">BOM: ₹ 11,900</span>
+        <h2 style="font-size:1rem;font-weight:700;margin:0;">Optional Edge Node Concept Render (Not Built)</h2>
+        <span class="stat-badge amber" style="font-size:.65rem;">Concept Only · No Hardware Built</span>
+        <span class="stat-badge green" style="font-size:.65rem;">Software Retrofit: ₹ 0</span>
       </div>
       <button class="modal-close" onclick="closeCadModal()">✕</button>
     </div>
@@ -2087,8 +2092,8 @@
 
         <!-- BOM Summary Table -->
         <div class="cad-bom-box">
-          <div style="font-weight:700;margin-bottom:4px;color:var(--text);font-size:.75rem;">Itemized Prototype BOM: ₹ 11,900</div>
-          <div style="font-size:.7rem;color:var(--muted);">Production at 500 units: ₹ 4,200/node · Zero hardware cost when using existing campus servers.</div>
+          <div style="font-weight:700;margin-bottom:4px;color:var(--text);font-size:.75rem;">Software-Only Retrofit: ₹ 0 Capex (Core Product)</div>
+          <div style="font-size:.7rem;color:var(--muted);">No hardware is fabricated. Optional pilot GPU node ≈ ₹ 40,000 if no campus server exists. Concept enclosure render above is unbuilt future hardware.</div>
         </div>
       </div>
     </div>
@@ -2101,9 +2106,9 @@
     <div class="modal-header">
       <div style="display:flex;align-items:center;gap:10px;">
         <span style="font-size:1.2rem;">📊</span>
-        <h2 style="font-size:1rem;font-weight:700;margin:0;">Engineering Calculations & Benchmarks (Screen 2 Point 4)</h2>
-        <span class="stat-badge green" style="font-size:.65rem;">51/51 Suites Passed</span>
-        <span class="stat-badge blue" style="font-size:.65rem;">Measured CPU Data</span>
+        <h2 style="font-size:1rem;font-weight:700;margin:0;">Engineering Design Budget &amp; Targets (Screen 2 Point 4)</h2>
+        <span class="stat-badge green" style="font-size:.65rem;">59/59 CI Tests Passing</span>
+        <span class="stat-badge amber" style="font-size:.65rem;">Design Targets · Real Eval Pending</span>
       </div>
       <button class="modal-close" onclick="closeBenchmarkModal()">✕</button>
     </div>
@@ -3308,13 +3313,17 @@ function makeCard(evt, isMobile) {
     ? `<div class="dual-signal-banner">⚡ DUAL-SIGNAL FUSION TRIGGERED${dt != null && dt >= 0 ? ` · dt=${dt.toFixed(2)}s` : ''}</div>`
     : '';
 
+  const simTag = (evt.source === 'simulation' || evt._simulated || String(evt.event_id || '').startsWith('sim_'))
+    ? `<span class="stat-badge amber" style="font-size:.58rem;padding:1px 5px;margin-left:4px;">SIMULATED</span>`
+    : '';
+
   const card = document.createElement('div');
   card.className = `alert-card ${evt.tier}`;
   card.dataset.eventId = evt.event_id;
   card.innerHTML = `
     <button class="card-dismiss" title="Dismiss">✕</button>
     <div class="card-top">
-      <span class="tier-badge">${evt.tier}</span>
+      <span class="tier-badge">${evt.tier}</span>${simTag}
       <span class="card-cam">${evt.camera_id}</span>
       <span class="card-zone">${camInfo2.zone || ''}</span>
       <span class="card-time">${t}</span>
@@ -3724,10 +3733,18 @@ fetch('/events')
 fetch('/health')
   .then(r => r.json())
   .then(h => {
+    // Simulation disclosure banner
+    const simBadge = document.getElementById('sim-badge');
+    const liveText = document.getElementById('live-mode-text');
+    if (h.mode === 'simulation') {
+      if (simBadge) simBadge.hidden = false;
+      if (liveText) liveText.textContent = 'SIMULATION';
+    }
     // Audio mode badge — reflects real server state
     const fallbackBadge = document.getElementById('badge-fallback');
     const mfccBadge     = document.getElementById('badge-mfcc');
     const audioBadge    = document.getElementById('stat-audio-badge');
+    const camAudioBadge = document.getElementById('cam-modal-audio-badge');
     if (h.audio_mode === 'energy_fallback') {
       if (fallbackBadge) fallbackBadge.style.display = 'inline';
       if (mfccBadge)     mfccBadge.style.display     = 'none';
@@ -3735,12 +3752,20 @@ fetch('/health')
         audioBadge.textContent = '⚠ ENERGY FALLBACK';
         audioBadge.className   = 'stat-badge amber';
       }
+      if (camAudioBadge) {
+        camAudioBadge.textContent = '⚠ Energy Fallback';
+        camAudioBadge.className   = 'stat-badge amber';
+      }
     } else if (h.audio_mode === 'mfcc_cnn') {
       if (mfccBadge)     mfccBadge.style.display     = 'inline';
       if (fallbackBadge) fallbackBadge.style.display  = 'none';
       if (audioBadge) {
-        audioBadge.textContent = '🧠 MFCC-CNN ACTIVE';
+        audioBadge.textContent = '🧠 MFCC-CNN (Synth)';
         audioBadge.className   = 'stat-badge green';
+      }
+      if (camAudioBadge) {
+        camAudioBadge.textContent = '🧠 MFCC-CNN (Synth)';
+        camAudioBadge.className   = 'stat-badge green';
       }
     }
     // Camera count badge
@@ -4049,7 +4074,7 @@ if ('serviceWorker' in navigator) {
           <div>✅ DPO contact: team@surakshaedge.in</div>
         </div>
         <div style="margin-top:10px;font-size:.65rem;color:var(--text2);">
-          Verified by pytest PT-01 through PT-06 | Tests: 51/51 Passing
+          Verified by pytest PT-01 through PT-06 | Tests: 59/59 Passing
         </div>
       </div>
     </div>

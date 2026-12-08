@@ -107,21 +107,33 @@ def test_limb_angular_velocity():
     assert score.A_j <= 1.0, f"A_j should be ≤1.0, got {score.A_j}"
 
 
-# UT-04: Q_p contact flag
-def test_contact_flag_overlap():
-    """Two overlapping bounding boxes → Q_p = 1."""
+# UT-04: Q_p contact flag (overlap AND fast closing)
+def test_contact_flag_standing_together_zero():
+    """Two people with overlapping boxes standing side by side for 2s -> Q_p = 0, K_t < 0.62."""
     engine = KinematicsEngine()
     kp = standing_skeleton()
-    # Initial frame
+    for i in range(21):
+        score = engine.update([
+            make_track(1, kp, bbox=np.array([100.0, 100.0, 200.0, 300.0])),
+            make_track(2, kp, bbox=np.array([140.0, 100.0, 240.0, 300.0])),
+        ], i * 100_000_000)
+    assert score.Q_p == 0.0, f"Standing together should give Q_p=0, got {score.Q_p}"
+    assert score.K_t < 0.62, f"Standing together should keep K_t < 0.62, got {score.K_t}"
+
+
+def test_contact_flag_closing_overlap_one():
+    """Two overlapping boxes closing rapidly (>= 0.5 L_torso/s) -> Q_p = 1."""
+    engine = KinematicsEngine()
+    kp = standing_skeleton()
     engine.update([
         make_track(1, kp, bbox=np.array([100.0, 100.0, 200.0, 300.0])),
-        make_track(2, kp, bbox=np.array([150.0, 100.0, 250.0, 300.0])),
+        make_track(2, kp, bbox=np.array([170.0, 100.0, 270.0, 300.0])),
     ], 0)
     score = engine.update([
         make_track(1, kp, bbox=np.array([100.0, 100.0, 200.0, 300.0])),
-        make_track(2, kp, bbox=np.array([150.0, 100.0, 250.0, 300.0])),
+        make_track(2, kp, bbox=np.array([120.0, 100.0, 220.0, 300.0])),
     ], 100_000_000)
-    assert score.Q_p == 1.0, f"Overlapping boxes should give Q_p=1, got {score.Q_p}"
+    assert score.Q_p == 1.0, f"Overlapping + fast closing should give Q_p=1, got {score.Q_p}"
 
 
 def test_contact_flag_no_overlap():

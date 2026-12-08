@@ -301,8 +301,13 @@ async def get_cameras() -> List[Dict[str, Any]]:
 @app.get("/health")
 async def get_health() -> Dict[str, Any]:
     audio_mode = os.environ.get("SURAKSHA_AUDIO_MODE", "energy_fallback")
+    is_sim = (
+        os.environ.get("SURAKSHA_DEMO_MODE", "0") == "1"
+        or "demo" in os.environ.get("SURAKSHA_CONFIG", "").lower()
+    )
     return {
         "status": "ok",
+        "mode": "simulation" if is_sim else "live",
         "ws_clients": len(_ws_clients),
         "events_in_memory": len(store._in_memory),
         "audio_mode": audio_mode,          # "mfcc_cnn" or "energy_fallback"
@@ -394,6 +399,7 @@ async def simulate(sim: SimulateIn, token: str = Depends(require_token)):
         "bboxes": [],
         "clip_enc": None,
         "latency_ms": {"pipeline": 30.0, "dispatch": 5.0},
+        "source": "simulation",
         "_simulated": True,
     }
     store.save_event(event_dict)

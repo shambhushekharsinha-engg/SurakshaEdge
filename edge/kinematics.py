@@ -19,6 +19,7 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
+from .contact_flag import bbox_iou, contact_flag
 from .pose import CONF_THRESH, KP, MIN_TORSO_PX, Track
 
 logger = logging.getLogger(__name__)
@@ -98,7 +99,18 @@ class KinematicsEngine:
                 continue
 
             prev = self._track_state.get(track.track_id)
-            self._track_state[track.track_id] = {"kp": kp, "ts_ns": ts_ns}
+            center = np.array([
+                (track.bbox[0] + track.bbox[2]) / 2.0,
+                (track.bbox[1] + track.bbox[3]) / 2.0,
+            ])
+            self._track_state[track.track_id] = {
+                "kp": kp,
+                "ts_ns": ts_ns,
+                "center": center,
+                "torso_len": torso_len,
+                "prev_center": prev["center"] if prev else None,
+                "prev_ts_ns": prev["ts_ns"] if prev else None,
+            }
 
             # Record wrist positions for entropy
             lw = kp[KP["left_wrist"], :2]
@@ -241,46 +253,31 @@ class KinematicsEngine:
         return float(np.arccos(cos_val))
 
     def _contact_flag(self, tracks: List[Track], ts_ns: int) -> float:
-        """Q_p = 1 if any pair has IoU > 0.15 and is closing faster than 0.5 L/s."""
+        """Q_p = 1 only if any pair has IoU >= 0.15 AND closing speed >= 0.5 L_torso/s."""
         if len(tracks) < 2:
             return 0.0
         for i in range(len(tracks)):
             for j in range(i + 1, len(tracks)):
                 t1, t2 = tracks[i], tracks[j]
-                iou = self._bbox_iou(t1.bbox, t2.bbox)
-                if iou > 0.15:
+                s1 = self._track_state.get(t1.track_id)
+                s2 = self._track_state.get(t2.track_id)
+                if not s1 or not s2:
+                    continue
+                if s1.get("prev_center") is None or s2.get("prev_center") is None:
+                    continue
+                if s1.get("prev_ts_ns") is None or s2.get("prev_ts_ns") is None:
+                    continue
+                dt_s = (ts_ns - max(s1["prev_ts_ns"], s2["prev_ts_ns"])) / 1e9
+                dist_prev = float(np.linalg.norm(s1["prev_center"] - s2["prev_center"]))
+                dist_now = float(np.linalg.norm(s1["center"] - s2["center"]))
+                torso_len = float((s1["torso_len"] + s2["torso_len"]) / 2.0)
+                if contact_flag(t1.bbox, t2.bbox, dist_prev, dist_now, dt_s, torso_len) >= 1.0:
                     return 1.0
-                # Check closing velocity
-                c1 = np.array([(t1.bbox[0]+t1.bbox[2])/2, (t1.bbox[1]+t1.bbox[3])/2])
-                c2 = np.array([(t2.bbox[0]+t2.bbox[2])/2, (t2.bbox[1]+t2.bbox[3])/2])
-                dist = np.linalg.norm(c1 - c2)
-                p1 = self._track_state.get(t1.track_id)
-                p2 = self._track_state.get(t2.track_id)
-                if p1 and p2:
-                    prev_c1 = np.array([(p1["kp"][KP["left_hip"],0]+p1["kp"][KP["right_hip"],0])/2,
-                                        (p1["kp"][KP["left_hip"],1]+p1["kp"][KP["right_hip"],1])/2])
-                    prev_c2 = np.array([(p2["kp"][KP["left_hip"],0]+p2["kp"][KP["right_hip"],0])/2,
-                                        (p2["kp"][KP["left_hip"],1]+p2["kp"][KP["right_hip"],1])/2])
-                    if not np.any(np.isnan([prev_c1, prev_c2])):
-                        prev_dist = np.linalg.norm(prev_c1 - prev_c2)
-                        dt_s = (ts_ns - max(p1["ts_ns"], p2["ts_ns"])) / 1e9
-                        # torso estimate: half of current dist
-                        L_est = max(dist / 2.0, 50.0)
-                        closing_rate = (prev_dist - dist) / (dt_s * L_est + 1e-6)
-                        if closing_rate > 0.5:
-                            return 1.0
         return 0.0
 
     @staticmethod
     def _bbox_iou(b1: np.ndarray, b2: np.ndarray) -> float:
-        ix1 = max(b1[0], b2[0]); iy1 = max(b1[1], b2[1])
-        ix2 = min(b1[2], b2[2]); iy2 = min(b1[3], b2[3])
-        iw = max(0, ix2 - ix1); ih = max(0, iy2 - iy1)
-        inter = iw * ih
-        a1 = (b1[2]-b1[0]) * (b1[3]-b1[1])
-        a2 = (b2[2]-b2[0]) * (b2[3]-b2[1])
-        union = a1 + a2 - inter + 1e-6
-        return inter / union
+        return bbox_iou(b1, b2)
 
     def _update_flag(self, K_t: float, ts_ns: int):
         if K_t >= self.k_threshold:
