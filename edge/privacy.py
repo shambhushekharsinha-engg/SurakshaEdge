@@ -93,6 +93,27 @@ class RingBuffer:
         self._buf.clear()
 
 
+def blur_face_regions(img: np.ndarray) -> np.ndarray:
+    """Apply Gaussian blur to detected face regions (Haar cascade) for privacy."""
+    try:
+        import cv2
+        cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        cascade = cv2.CascadeClassifier(cascade_path)
+        if cascade.empty():
+            return img
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        faces = cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4, minSize=(20, 20))
+        if len(faces) == 0:
+            return img
+        out = img.copy()
+        for (x, y, w, h) in faces:
+            roi = out[y: y + h, x: x + w]
+            out[y: y + h, x: x + w] = cv2.GaussianBlur(roi, (31, 31), 0)
+        return out
+    except Exception:
+        return img
+
+
 class PrivacyManager:
     """Manages ring buffer, encryption of clips, audit log and retention."""
 
@@ -102,17 +123,20 @@ class PrivacyManager:
         retention_hours: float = 24.0,
         fps_estimate: float = 25.0,
         audit_log_path: Optional[str] = None,
+        blur_faces: bool = False,
     ):
         max_frames = int(buffer_s * fps_estimate)
         self._ring = RingBuffer(max_frames=max_frames)
         self.retention_hours = retention_hours
+        self.blur_faces = blur_faces
         self._audit: List[Dict[str, Any]] = []
         self._audit_path = audit_log_path
         if audit_log_path:
             os.makedirs(os.path.dirname(audit_log_path) if os.path.dirname(audit_log_path) else ".", exist_ok=True)
 
     def push_frame(self, img: np.ndarray, ts_ns: int):
-        self._ring.push(img, ts_ns)
+        frame = blur_face_regions(img) if self.blur_faces else img
+        self._ring.push(frame, ts_ns)
 
     def build_event_packet(
         self,
