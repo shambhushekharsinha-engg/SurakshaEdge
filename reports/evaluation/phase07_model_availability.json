@@ -1,0 +1,8 @@
+{
+  "phase": "0.7",
+  "report_type": "model_availability",
+  "vision_model": "models/yolov8n-pose.pt",
+  "audio_model": "models/audio_cnn.onnx",
+  "audio_fallback_mode": "heuristic_energy_fallback",
+  "status": "READY_FOR_GATED_EVALUATION"
+}

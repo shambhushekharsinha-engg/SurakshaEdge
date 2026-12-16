@@ -1,0 +1,7 @@
+{
+  "phase": "0.7",
+  "report_type": "comparison",
+  "status": "NOT_RUN",
+  "reason": "BLOCKED_NO_APPROVED_MEDIA",
+  "fusion_multimodal_equivalence_note": "In the current architecture, fusion and multimodal evaluate the same temporal coincidence gate (edge/fusion.py) when both modalities are supplied."
+}
