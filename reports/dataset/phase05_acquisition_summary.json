@@ -1,0 +1,16 @@
+{
+  "phase": "0.5",
+  "report_type": "acquisition_summary",
+  "generated_at": "2026-12-16T17:30:00Z",
+  "total_target": 100,
+  "min_usable_threshold": 75,
+  "total_acquired": 0,
+  "total_approved": 0,
+  "total_quarantined": 0,
+  "total_rejected": 0,
+  "total_pending_review": 0,
+  "total_expired": 0,
+  "meets_min_threshold": false,
+  "status": "BLOCKED_NO_APPROVED_MEDIA",
+  "notes": "Honest inventory: 0 real-world approved clips acquired. No synthetic or placeholder records counted."
+}
