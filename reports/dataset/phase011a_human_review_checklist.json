@@ -1,0 +1,42 @@
+{
+  "phase": "0.11A",
+  "report_type": "human_review_checklist",
+  "total_candidate_urls": 37,
+  "reviewed_urls": 0,
+  "unreviewed_urls": 37,
+  "status_counts": {
+    "NOT_CHECKED": 37,
+    "ACCESSIBLE": 0,
+    "INACCESSIBLE": 0,
+    "RIGHTS_UNCLEAR": 0,
+    "PERMISSION_REQUIRED": 0,
+    "DEMO_ONLY": 0,
+    "APPROVED_FOR_EVALUATION": 0,
+    "REJECTED": 0,
+    "QUARANTINED": 0
+  },
+  "checklist_fields": [
+    "page_accessible",
+    "actual_video_available",
+    "creator_verified",
+    "original_source_verified",
+    "licence_page_inspected",
+    "licence_evidence_recorded",
+    "intended_ml_use_allowed_or_permission_obtained",
+    "consent_privacy_review_completed",
+    "category_suitability_reviewed",
+    "audio_video_modality_confirmed",
+    "final_review_decision"
+  ],
+  "category_shortages": {
+    "falls_collapse": 18,
+    "safe_staged_distress": 12,
+    "sports_exercise": 12,
+    "dancing_celebrations": 10,
+    "crowd_shouting_cheering": 12,
+    "normal_walking_interaction": 16,
+    "environmental_challenges": 20
+  },
+  "min_approved_for_freeze": 75,
+  "freeze_gate_blocked": true
+}
