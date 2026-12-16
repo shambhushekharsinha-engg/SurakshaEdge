@@ -84,6 +84,11 @@ class SimulateIn(BaseModel):
     camera_id: str = Field(default="gate-1", min_length=1, max_length=64)
 
 
+class InspectUrlIn(BaseModel):
+    url: str = Field(..., min_length=8, max_length=1024)
+    max_frames: int = Field(default=300, ge=30, le=900)
+
+
 class CameraOut(BaseModel):
     id: str
     gps: Dict[str, float]

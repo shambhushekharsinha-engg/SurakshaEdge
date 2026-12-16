@@ -22,7 +22,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .middleware import RateLimitMiddleware, RequestLoggingMiddleware, SecurityHeadersMiddleware
-from .schemas import EventPacketIn, FeedbackIn, SimulateIn
+from .schemas import EventPacketIn, FeedbackIn, InspectUrlIn, SimulateIn
 from .security import check_replay, require_token
 from .store import EventStore
 
@@ -410,6 +410,126 @@ async def simulate(sim: SimulateIn, token: str = Depends(require_token)):
     })
 
     return {"status": "ok", "event_id": event_id, "tier": s["tier"]}
+
+
+@app.post("/inspect-url")
+async def inspect_video_url(body: InspectUrlIn) -> Dict[str, Any]:
+    """
+    Download/open a public video URL (.mp4, YouTube, RTSP) and run SurakshaEdge
+    pose + kinematics + audio + fusion evaluation locally, returning peak scores.
+    Requires local/edge dependencies (cv2, ultralytics, torch, and yt-dlp/ffmpeg for YouTube).
+    """
+    import shutil
+    import subprocess  # nosec B404
+    import tempfile
+    import urllib.parse
+
+    url = body.url.strip()
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https", "rtsp"):
+        raise HTTPException(status_code=400, detail="Only http, https, or rtsp URLs are supported")
+
+    try:
+        import cv2
+
+        from surakshaedge.edge.audio import HOP_S, SAMPLE_RATE, AudioScorer
+        from surakshaedge.edge.fusion import FusionGate
+        from surakshaedge.edge.kinematics import KinematicsEngine
+        from surakshaedge.edge.pose import PoseEstimator
+        from surakshaedge.eval.run_eval import _load_audio_chunks
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=501,
+            detail=(
+                f"Live video inference requires local/edge dependencies ({exc}). "
+                "Hosted Render free tier runs in simulation mode only."
+            ),
+        )
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        video_path = tmp / "clip.mp4"
+        wav_path = tmp / "clip.wav"
+        source_arg = url
+
+        if "youtube.com" in parsed.netloc or "youtu.be" in parsed.netloc:
+            yt_dlp = shutil.which("yt-dlp")
+            if not yt_dlp:
+                raise HTTPException(status_code=501, detail="yt-dlp is not installed on this server")
+            proc = subprocess.run(  # nosec B603
+                [yt_dlp, "-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]", "-o", str(video_path), url],
+                capture_output=True, text=True, timeout=60,
+            )
+            if proc.returncode != 0 or not video_path.exists():
+                raise HTTPException(status_code=400, detail="Could not download YouTube URL")
+            source_arg = str(video_path)
+
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg and source_arg == str(video_path):
+            subprocess.run(  # nosec B603
+                [ffmpeg, "-y", "-i", source_arg, "-ar", "16000", "-ac", "1", str(wav_path)],
+                capture_output=True, timeout=30,
+            )
+
+        cap = cv2.VideoCapture(source_arg)
+        if not cap.isOpened():
+            raise HTTPException(status_code=400, detail="Could not open video stream")
+
+        fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+        pose = PoseEstimator(model_path="models/yolov8n-pose.pt", imgsz=640, device="cpu")
+        kinematics = KinematicsEngine()
+        audio_model = "models/audio_cnn.onnx" if Path("models/audio_cnn.onnx").exists() else None
+        audio_scorer = AudioScorer(model_path=audio_model)
+        gate = FusionGate()
+        audio_chunks = _load_audio_chunks(wav_path, SAMPLE_RATE, HOP_S)
+
+        frame_count = 0
+        audio_idx = 0
+        S_t = 0.0
+        peak_kt = 0.0
+        peak_st = 0.0
+        best_tier = "NONE"
+        trigger_s = None
+
+        try:
+            while cap.isOpened() and frame_count < body.max_frames:
+                ret, img = cap.read()
+                if not ret:
+                    break
+                elapsed_s = frame_count / fps
+                ts_ns = int(elapsed_s * 1e9)
+                while audio_idx < len(audio_chunks) and (audio_idx + 1) * HOP_S <= elapsed_s + 1e-6:
+                    sscore = audio_scorer.update(audio_chunks[audio_idx], int((audio_idx + 1) * HOP_S * 1e9))
+                    if sscore is not None:
+                        S_t = sscore.S_t
+                        peak_st = max(peak_st, S_t)
+                    audio_idx += 1
+
+                tracks = pose.predict(img, ts_ns)
+                kscore = kinematics.update(tracks, ts_ns)
+                peak_kt = max(peak_kt, kscore.K_t)
+                decision = gate.update(kinematics.flag, audio_scorer.flag, kscore.K_t, S_t, ts_ns)
+                if decision.tier == "ALERT":
+                    best_tier = "ALERT"
+                    trigger_s = round(elapsed_s, 2)
+                    break
+                if decision.tier == "ADVISORY" and best_tier == "NONE":
+                    best_tier = "ADVISORY"
+                    trigger_s = round(elapsed_s, 2)
+                frame_count += 1
+        finally:
+            cap.release()
+
+        return {
+            "status": "ok",
+            "url": url,
+            "frames_analyzed": frame_count,
+            "detected_tier": best_tier,
+            "peak_K_t": round(peak_kt, 3),
+            "peak_S_t": round(peak_st, 3),
+            "trigger_s": trigger_s,
+            "audio_mode": audio_scorer.mode,
+        }
 
 
 # ---------------------------------------------------------------------------

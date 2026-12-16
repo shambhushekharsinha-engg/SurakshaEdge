@@ -1476,6 +1476,7 @@
   <button class="header-btn accent-bench" onclick="openBenchmarkModal()" aria-label="View Benchmark Results" title="Engineering Calculations & Benchmarks">📊 Benchmarks</button>
   <a href="https://github.com/shambhushekharsinha-engg/SurakshaEdge" target="_blank" class="header-btn" title="View Source Code on GitHub" style="text-decoration:none;color:inherit;"><svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style="vertical-align:-2px;"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> GitHub</a>
   <button class="header-btn" id="arch-inspect-btn" onclick="openArchModal()" title="Pipeline Architecture Inspector &amp; DPDP Compliance" style="border-color:#a855f7;color:#a855f7;">🔬 Inspect</button>
+  <button class="header-btn" id="url-inspect-btn" onclick="openUrlInspectModal()" title="Inspect a live Video URL (.mp4 / YouTube / RTSP)" style="border-color:#06b6d4;color:#22d3ee;">🔗 Check URL</button>
 
   <button class="header-btn" id="mute-btn" onclick="muteToggle()" title="Toggle siren (M)">🔊 Sound</button>
   <button class="header-btn" onclick="openSettings()" title="Settings (,)">⚙</button>
@@ -1790,6 +1791,29 @@
 
 <!-- ===== FAB ===== -->
 <button id="fab-sim" onclick="triggerSimulate('S1')" title="Simulate ALERT" aria-label="Simulate an assault alert">🚨</button>
+
+<!-- ===== INSPECT VIDEO URL MODAL ===== -->
+<div id="url-inspect-modal" class="modal-overlay hidden" onclick="if(event.target===this)closeUrlInspectModal()">
+  <div class="modal-box" style="max-width:540px;">
+    <div class="modal-header">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span>🔗</span>
+        <h2 style="font-size:1rem;font-weight:700;margin:0;">Inspect Video URL (Live Pipeline)</h2>
+      </div>
+      <button class="modal-close" onclick="closeUrlInspectModal()">✕</button>
+    </div>
+    <div style="padding:16px 20px;font-size:.82rem;line-height:1.5;">
+      <p style="color:var(--muted);margin-top:0;">Paste a public <code>.mp4</code>, YouTube, or RTSP link to run YOLOv8-Pose + Audio + 1.5s Fusion Gate inspection on the server.</p>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input id="inspect-url-input" type="url" placeholder="https://... (.mp4, YouTube, RTSP)" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:.8rem;" />
+        <button onclick="runUrlInspect()" id="inspect-url-run-btn" class="header-btn" style="border-color:#06b6d4;color:#22d3ee;padding:8px 14px;">Analyze</button>
+      </div>
+      <div id="inspect-url-result" style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px;color:var(--muted);min-height:60px;">
+        Enter a URL and click <strong>Analyze</strong>.
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- ===== SETTINGS PANEL ===== -->
 <div id="settings-panel">
@@ -2730,6 +2754,47 @@ let demoSeqRunning = false;
 
 // Camera reset timers keyed by cam_id
 const camResetTimers = {};
+
+function openUrlInspectModal() {
+  document.getElementById('url-inspect-modal').classList.remove('hidden');
+}
+function closeUrlInspectModal() {
+  document.getElementById('url-inspect-modal').classList.add('hidden');
+}
+async function runUrlInspect() {
+  const inp = document.getElementById('inspect-url-input');
+  const resEl = document.getElementById('inspect-url-result');
+  const btn = document.getElementById('inspect-url-run-btn');
+  const url = (inp?.value || '').trim();
+  if (!url) { resEl.textContent = 'Please enter a valid video URL.'; return; }
+  btn.disabled = true;
+  btn.textContent = 'Running…';
+  resEl.innerHTML = '⏳ Downloading &amp; analyzing frames with YOLOv8-Pose + Audio…';
+  try {
+    const r = await fetch('/inspect-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, max_frames: 300 }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      resEl.innerHTML = `<span style="color:#f59e0b;">⚠ ${d.detail || 'Inspection unavailable'}</span>`;
+    } else {
+      const color = d.detected_tier === 'ALERT' ? '#ef4444' : (d.detected_tier === 'ADVISORY' ? '#f59e0b' : '#22c55e');
+      resEl.innerHTML = `
+        <div><strong>Tier:</strong> <span style="color:${color};font-weight:700;">${d.detected_tier}</span></div>
+        <div><strong>Peak K_t (Vision):</strong> ${d.peak_K_t} &nbsp;|&nbsp; <strong>Peak S_t (Audio):</strong> ${d.peak_S_t}</div>
+        <div><strong>Frames Analyzed:</strong> ${d.frames_analyzed} &nbsp;|&nbsp; <strong>Audio Mode:</strong> ${d.audio_mode}</div>
+        ${d.trigger_s !== null ? `<div><strong>First Trigger:</strong> ${d.trigger_s}s</div>` : ''}
+      `;
+    }
+  } catch (err) {
+    resEl.innerHTML = `<span style="color:#ef4444;">Error: ${err.message}</span>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Analyze';
+  }
+}
 
 /* ================================================================
    SETTINGS PERSISTENCE
