@@ -1,9 +1,12 @@
 """
-SurakshaEdge - Evaluation harness
-Replays labelled clips (video + optional matching .wav) and measures recall, FAR, latency.
+SurakshaEdge - Evaluation harness (Phase 0.1)
+Replays labelled clips (video + optional matching .wav) and measures:
+  - 3-tier classification metrics (ALERT, ADVISORY, NONE; UNCERTAIN excluded)
+  - Operational metrics (false alerts/hr, missed-event rate, latency, failure/missing rates)
+  - Separated inference vs decode vs end-to-end latency
+
 Usage:
-    python eval/run_eval.py --split validation --config configs/cpu.yaml
-    python eval/run_eval.py --split dev --k-threshold 0.60 --s-threshold 0.65 --out results/eval_dev.json
+    python eval/run_eval.py --split validation --config configs/cpu.yaml --modality multimodal
 """
 from __future__ import annotations
 
@@ -13,10 +16,18 @@ import datetime as dt
 import json
 import logging
 import sys
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import numpy as np
+
+from surakshaedge.eval.metrics import (
+    EvaluationRecord,
+    compute_classification_metrics,
+    compute_latency_stats,
+    compute_operational_metrics,
+)
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -62,6 +73,7 @@ class EvalRunner:
         config_path: str,
         split: str = "test",
         clips_dir: str = "data/clips",
+        modality: str = "multimodal",
         k_threshold: Optional[float] = None,
         s_threshold: Optional[float] = None,
         gate_s: Optional[float] = None,
@@ -69,10 +81,11 @@ class EvalRunner:
         self.split = split
         self.clips_dir = Path(clips_dir)
         self.config_path = config_path
+        self.modality = modality
         self.k_threshold = k_threshold
         self.s_threshold = s_threshold
         self.gate_s = gate_s
-        self.results: List[Dict[str, Any]] = []
+        self.records: List[EvaluationRecord] = []
 
     def load_labels(self, labels_path: str = "eval/labels.csv") -> List[Dict]:
         clips: List[Dict] = []
@@ -86,75 +99,65 @@ class EvalRunner:
                     clips.append(row)
         return clips
 
-    def run(self, out_path: Optional[str] = None) -> Dict[str, Any]:
-        clips = self.load_labels()
+    def run(self, out_path: Optional[str] = None, labels_path: str = "eval/labels.csv") -> Dict[str, Any]:
+        clips = self.load_labels(labels_path)
         if not clips:
             logger.warning("No clips found for split '%s'.", self.split)
-            self._show_simulation_summary()
-            return {"split": self.split, "evaluated": 0}
+            return {"split": self.split, "evaluated": 0, "status": "EMPTY_DATASET"}
 
-        tp = fp = fn = tn = 0
-        latencies: List[float] = []
+        self.records = []
+        all_pose_ms: List[float] = []
+        all_decode_ms: List[float] = []
+        all_e2e_ms: List[float] = []
 
         for clip in clips:
-            clip_path = self.clips_dir / f"{clip['clip_id']}.mp4"
-            expected = clip["expected_tier"]
-
+            cid = clip["clip_id"]
+            clip_path = self.clips_dir / f"{cid}.mp4"
             if not clip_path.exists():
-                logger.warning("Clip not found: %s (skipping)", clip_path)
+                logger.warning("Missing media file: %s", clip_path)
+                self.records.append(EvaluationRecord(
+                    clip_id=cid,
+                    source_id=clip.get("source_id", ""),
+                    split=clip.get("split", self.split),
+                    expected_tier=clip.get("expected_tier", "NONE"),
+                    predicted_tier="NONE",
+                    event_start=float(clip.get("onset_s") or clip.get("event_start") or 0.0),
+                    event_end=float(clip.get("end_s") or clip.get("event_end") or 0.0),
+                    status="MISSING_MEDIA",
+                    notes=f"Missing file: {clip_path}",
+                ))
                 continue
 
-            result = self._eval_clip(clip, clip_path)
-            self.results.append(result)
+            rec, timing = self._eval_clip(clip, clip_path)
+            self.records.append(rec)
+            all_pose_ms.extend(timing.get("pose_ms", []))
+            all_decode_ms.extend(timing.get("decode_ms", []))
+            all_e2e_ms.extend(timing.get("e2e_ms", []))
 
-            got_alert = result.get("detected_tier") == "ALERT"
-            if expected == "ALERT":
-                if got_alert:
-                    tp += 1
-                    if result.get("latency_s") is not None:
-                        latencies.append(result["latency_s"])
-                else:
-                    fn += 1
-            elif expected == "NONE":
-                if got_alert:
-                    fp += 1
-                else:
-                    tn += 1
+        cls_metrics = compute_classification_metrics(self.records)
+        op_metrics = compute_operational_metrics(self.records)
+        evaluated_ok = cls_metrics["evaluated_ok"]
+        alert_stats = cls_metrics["per_tier"]["ALERT"]
+        none_stats = cls_metrics["per_tier"]["NONE"]
 
-        if not self.results:
-            self._show_simulation_summary()
-            return {"split": self.split, "evaluated": 0, "total_labelled": len(clips)}
-
-        total_pos = tp + fn
-        total_neg = fp + tn
-        recall = tp / total_pos if total_pos > 0 else 0.0
-        far = fp / total_neg if total_neg > 0 else 0.0
-        recall_ci = wilson_interval(tp, total_pos)
-        far_ci = wilson_interval(fp, total_neg)
-        lat_arr = np.array(latencies) if latencies else np.array([0.0])
-
-        print("\n" + "=" * 60)
-        print("SURAKSHAEDGE EVALUATION RESULTS")
-        print("=" * 60)
-        print(f"Split: {self.split}")
-        print(f"Clips evaluated: {len(self.results)} / {len(clips)}")
-        print(f"\nRecall (event-level): {recall:.1%} [{recall_ci[0]:.1%}, {recall_ci[1]:.1%}] (target >=85%)")
-        print(f"False Alarm Rate:     {far:.1%} [{far_ci[0]:.1%}, {far_ci[1]:.1%}] (target <5%)")
-        print(f"TP: {tp}  FP: {fp}  FN: {fn}  TN: {tn}")
-        if latencies:
-            print(f"Latency to alert: median={np.median(lat_arr):.2f}s p95={np.percentile(lat_arr, 95):.2f}s")
-        print("=" * 60)
-
-        summary = {
+        summary: Dict[str, Any] = {
             "date": dt.datetime.now().isoformat(timespec="seconds"),
             "split": self.split,
-            "evaluated": len(self.results),
+            "modality": self.modality,
+            "evaluated": evaluated_ok,
             "total_labelled": len(clips),
-            "tp": tp, "fp": fp, "fn": fn, "tn": tn,
-            "recall": recall, "recall_ci_95": list(recall_ci),
-            "far": far, "far_ci_95": list(far_ci),
-            "clips": self.results,
+            "classification": cls_metrics,
+            "operational": op_metrics,
+            "performance_ms": {
+                "model_inference": compute_latency_stats(all_pose_ms),
+                "video_decode": compute_latency_stats(all_decode_ms),
+                "end_to_end_frame": compute_latency_stats(all_e2e_ms),
+            },
+            "recall": alert_stats["recall"],
+            "far": none_stats["fp"] / none_stats["support"] if none_stats["support"] > 0 else None,
+            "clips": [r.to_dict() for r in self.records],
         }
+
         if out_path:
             out = Path(out_path)
             out.parent.mkdir(parents=True, exist_ok=True)
@@ -162,8 +165,24 @@ class EvalRunner:
             logger.info("Saved evaluation report to %s", out)
         return summary
 
-    def _eval_clip(self, clip: Dict, clip_path: Path) -> Dict[str, Any]:
+    def _eval_clip(self, clip: Dict, clip_path: Path) -> tuple[EvaluationRecord, Dict[str, List[float]]]:
         """Replay a clip with deterministic video timestamps and optional .wav audio."""
+        cid = clip["clip_id"]
+        expected = clip.get("expected_tier", "NONE")
+        onset_s = float(clip.get("onset_s") or clip.get("event_start") or 0.0)
+        end_s = float(clip.get("end_s") or clip.get("event_end") or 0.0)
+
+        rec = EvaluationRecord(
+            clip_id=cid,
+            source_id=clip.get("source_id", ""),
+            split=clip.get("split", self.split),
+            expected_tier=expected,
+            event_start=onset_s,
+            event_end=end_s,
+            ground_truth=clip.get("class", ""),
+        )
+        timing: Dict[str, List[float]] = {"pose_ms": [], "decode_ms": [], "e2e_ms": []}
+
         try:
             import cv2
             import yaml
@@ -181,11 +200,18 @@ class EvalRunner:
             audio_cfg = config.get("audio", {})
             fusion_cfg = config.get("fusion", {})
 
-            pose = PoseEstimator(
-                model_path=vision_cfg.get("model", "models/yolov8n-pose.pt"),
-                imgsz=vision_cfg.get("imgsz", 640),
-                device="cpu",
-            )
+            pose = None
+            if self.modality in ("multimodal", "vision", "fusion"):
+                pose = PoseEstimator(
+                    model_path=vision_cfg.get("model", "models/yolov8n-pose.pt"),
+                    imgsz=vision_cfg.get("imgsz", 640),
+                    device="cpu",
+                )
+                if pose._model is None:
+                    rec.status = "MODEL_UNAVAILABLE"
+                    rec.notes = "Pose model weights unavailable"
+                    return rec, timing
+
             kinematics = KinematicsEngine(
                 weights=vision_cfg.get("weights"),
                 k_threshold=self.k_threshold if self.k_threshold is not None else vision_cfg.get("k_threshold", 0.62),
@@ -195,6 +221,7 @@ class EvalRunner:
                 model_path=audio_cfg.get("model"),
                 s_threshold=self.s_threshold if self.s_threshold is not None else audio_cfg.get("s_threshold", 0.70),
             )
+            rec.audio_mode = "energy_fallback_heuristic" if audio_scorer.mode == "energy_fallback" else audio_scorer.mode
             gate = FusionGate(
                 gate_s=self.gate_s if self.gate_s is not None else fusion_cfg.get("gate_s", 1.5),
                 cooldown_s=fusion_cfg.get("cooldown_s", 10.0),
@@ -202,82 +229,75 @@ class EvalRunner:
 
             audio_chunks = _load_audio_chunks(clip_path.with_suffix(".wav"), SAMPLE_RATE, HOP_S)
             cap = cv2.VideoCapture(str(clip_path))
-            fps = cap.get(cv2.CAP_PROP_FPS)
-            if not fps or fps <= 0:
-                fps = 25.0
+            fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
 
-            onset_s = float(clip.get("onset_s") or 0.0)
             frame_count = 0
             audio_idx = 0
             S_t = 0.0
             best_tier = "NONE"
-            first_alert_s: Optional[float] = None
+            first_event_s: Optional[float] = None
             peak_kt = 0.0
             peak_st = 0.0
 
             while cap.isOpened():
+                t_e2e0 = time.perf_counter_ns()
+                t_dec0 = time.perf_counter_ns()
                 ret, img = cap.read()
+                t_dec1 = time.perf_counter_ns()
                 if not ret:
                     break
+                timing["decode_ms"].append((t_dec1 - t_dec0) / 1e6)
+
                 elapsed_s = frame_count / fps
                 ts_ns = int(elapsed_s * 1e9)
 
-                # Advance audio scorer in 0.25s hops synced to video clock
-                while audio_idx < len(audio_chunks) and (audio_idx + 1) * HOP_S <= elapsed_s + 1e-6:
-                    sscore = audio_scorer.update(audio_chunks[audio_idx], int((audio_idx + 1) * HOP_S * 1e9))
-                    if sscore is not None:
-                        S_t = sscore.S_t
-                        peak_st = max(peak_st, S_t)
-                    audio_idx += 1
+                if self.modality in ("multimodal", "audio", "fusion"):
+                    while audio_idx < len(audio_chunks) and (audio_idx + 1) * HOP_S <= elapsed_s + 1e-6:
+                        sscore = audio_scorer.update(audio_chunks[audio_idx], int((audio_idx + 1) * HOP_S * 1e9))
+                        if sscore is not None:
+                            S_t = sscore.S_t
+                            peak_st = max(peak_st, S_t)
+                        audio_idx += 1
 
-                tracks = pose.predict(img, ts_ns)
-                kscore = kinematics.update(tracks, ts_ns)
-                peak_kt = max(peak_kt, kscore.K_t)
-                decision = gate.update(
-                    k_flag=kinematics.flag,
-                    s_flag=audio_scorer.flag,
-                    K_t=kscore.K_t,
-                    S_t=S_t,
-                    ts_ns=ts_ns,
-                )
+                k_flag = False
+                K_t = 0.0
+                if pose is not None:
+                    t_p0 = time.perf_counter_ns()
+                    tracks = pose.predict(img, ts_ns)
+                    timing["pose_ms"].append((time.perf_counter_ns() - t_p0) / 1e6)
+                    kscore = kinematics.update(tracks, ts_ns)
+                    K_t = kscore.K_t
+                    k_flag = kinematics.flag
+                    peak_kt = max(peak_kt, K_t)
+
+                s_flag = audio_scorer.flag if self.modality != "vision" else False
+                decision = gate.update(k_flag=k_flag, s_flag=s_flag, K_t=K_t, S_t=S_t, ts_ns=ts_ns)
+                timing["e2e_ms"].append((time.perf_counter_ns() - t_e2e0) / 1e6)
+
                 if decision.tier == "ALERT":
-                    cap.release()
-                    return {
-                        "clip_id": clip["clip_id"],
-                        "expected_tier": clip["expected_tier"],
-                        "detected_tier": "ALERT",
-                        "latency_s": max(0.0, elapsed_s - onset_s),
-                        "K_t": round(peak_kt, 3),
-                        "S_t": round(peak_st, 3),
-                    }
-                if decision.tier == "ADVISORY":
+                    best_tier = "ALERT"
+                    first_event_s = elapsed_s
+                    break
+                if decision.tier == "ADVISORY" and best_tier == "NONE":
                     best_tier = "ADVISORY"
-                    if first_alert_s is None:
-                        first_alert_s = elapsed_s
+                    first_event_s = elapsed_s
                 frame_count += 1
 
             cap.release()
-            return {
-                "clip_id": clip["clip_id"],
-                "expected_tier": clip["expected_tier"],
-                "detected_tier": best_tier,
-                "latency_s": max(0.0, first_alert_s - onset_s) if first_alert_s is not None else None,
-                "K_t": round(peak_kt, 3),
-                "S_t": round(peak_st, 3),
-            }
-        except Exception as e:
-            logger.error("Error evaluating %s: %s", clip["clip_id"], e)
-            return {
-                "clip_id": clip["clip_id"],
-                "expected_tier": clip["expected_tier"],
-                "detected_tier": "ERROR",
-                "error": str(e),
-            }
+            rec.monitoring_duration_s = frame_count / fps
+            rec.predicted_tier = best_tier
+            rec.visual_evidence = peak_kt >= kinematics.k_threshold
+            rec.audio_evidence = peak_st >= audio_scorer.s_threshold
+            rec.predicted_event_time = round(first_event_s, 3) if first_event_s is not None else None
+            rec.detection_latency_s = max(0.0, first_event_s - onset_s) if first_event_s is not None else None
+            rec.confidence = round(max(peak_kt, peak_st), 3)
+            return rec, timing
 
-    def _show_simulation_summary(self):
-        print("\nNo matching .mp4 clips found on disk. Place recorded clips in data/clips/")
-        print("Expected naming: CLASS_SESSION_SCENE_TAKE.mp4 (plus optional .wav)")
-        print("Example: POS_S01_gate_T01.mp4")
+        except Exception as e:
+            logger.error("Error evaluating %s: %s", cid, e)
+            rec.status = "INFERENCE_ERROR"
+            rec.notes = str(e)
+            return rec, timing
 
 
 def main():
@@ -285,21 +305,24 @@ def main():
     parser.add_argument("--split", default="test", choices=["dev", "validation", "test", "all"])
     parser.add_argument("--config", default="configs/cpu.yaml")
     parser.add_argument("--clips-dir", default="data/clips")
-    parser.add_argument("--k-threshold", type=float, default=None, help="Override vision K_t threshold")
-    parser.add_argument("--s-threshold", type=float, default=None, help="Override audio S_t threshold")
-    parser.add_argument("--gate-s", type=float, default=None, help="Override temporal gate window (s)")
-    parser.add_argument("--out", default=None, help="Optional JSON output report path")
+    parser.add_argument("--modality", default="multimodal", choices=["multimodal", "vision", "audio", "fusion"])
+    parser.add_argument("--k-threshold", type=float, default=None)
+    parser.add_argument("--s-threshold", type=float, default=None)
+    parser.add_argument("--gate-s", type=float, default=None)
+    parser.add_argument("--out", default=None)
     args = parser.parse_args()
 
     runner = EvalRunner(
         config_path=args.config,
         split=args.split,
         clips_dir=args.clips_dir,
+        modality=args.modality,
         k_threshold=args.k_threshold,
         s_threshold=args.s_threshold,
         gate_s=args.gate_s,
     )
-    runner.run(out_path=args.out)
+    summary = runner.run(out_path=args.out)
+    print(json.dumps({k: v for k, v in summary.items() if k != "clips"}, indent=2))
 
 
 if __name__ == "__main__":
