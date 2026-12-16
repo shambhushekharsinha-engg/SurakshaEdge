@@ -1,0 +1,8 @@
+{
+  "phase": "0.8",
+  "schema_version": "0.8.0",
+  "report_type": "freeze_integrity",
+  "generated_at": "2026-12-16T17:50:00Z",
+  "dataset_version": "none",
+  "status": "BLOCKED_INSUFFICIENT_APPROVED_DATA"
+}
