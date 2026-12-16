@@ -1,0 +1,17 @@
+{
+  "phase": "0.9",
+  "report_type": "controlled_collection_campaign_targets",
+  "total_target": 15,
+  "total_collected": 0,
+  "total_approved": 0,
+  "total_shortage": 15,
+  "categories": {
+    "falls_collapse": {"target": 3, "collected": 0, "approved": 0, "shortage": 3},
+    "safe_staged_distress": {"target": 2, "collected": 0, "approved": 0, "shortage": 2},
+    "sports_exercise": {"target": 2, "collected": 0, "approved": 0, "shortage": 2},
+    "dancing_celebrations": {"target": 1, "collected": 0, "approved": 0, "shortage": 1},
+    "crowd_shouting_cheering": {"target": 2, "collected": 0, "approved": 0, "shortage": 2},
+    "normal_walking_interaction": {"target": 2, "collected": 0, "approved": 0, "shortage": 2},
+    "environmental_challenges": {"target": 3, "collected": 0, "approved": 0, "shortage": 3}
+  }
+}

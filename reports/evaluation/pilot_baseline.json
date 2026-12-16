@@ -1,0 +1,8 @@
+{
+  "dataset_version": "pilot-v0.3",
+  "status": "BLOCKED",
+  "reason": "0 approved pilot clips available (target: 100).",
+  "vision_only": "BLOCKED",
+  "audio_only": "BLOCKED",
+  "multimodal_fusion": "BLOCKED"
+}

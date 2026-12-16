@@ -1,0 +1,20 @@
+{
+  "phase": "0.6",
+  "report_type": "category_balance",
+  "generated_at": "2026-12-16T17:40:00Z",
+  "total_records": 0,
+  "approved_eligible_records": 0,
+  "min_usable_threshold": 75,
+  "total_target": 100,
+  "total_shortage": 100,
+  "warning_count": 7,
+  "warnings": [
+    "empty_category:falls_collapse",
+    "empty_category:safe_staged_distress",
+    "empty_category:sports_exercise",
+    "empty_category:dancing_celebrations",
+    "empty_category:crowd_shouting_cheering",
+    "empty_category:normal_walking_interaction",
+    "empty_category:environmental_challenges"
+  ]
+}

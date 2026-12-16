@@ -1,0 +1,11 @@
+{
+  "phase": "0.6",
+  "report_type": "freeze_integrity",
+  "generated_at": "2026-12-16T17:40:00Z",
+  "dataset_version": "pilot-v0.6",
+  "status": "BLOCKED_INSUFFICIENT_APPROVED_DATA",
+  "approved_eligible_count": 0,
+  "min_required": 75,
+  "test_split_locked": false,
+  "immutability_enforced": true
+}

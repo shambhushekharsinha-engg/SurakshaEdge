@@ -1,0 +1,12 @@
+{
+  "dataset_version": "pilot-v0.4",
+  "seed": 42,
+  "manifest_checksum": null,
+  "total_approved": 0,
+  "counts": {
+    "train": 0,
+    "validation": 0,
+    "test": 0
+  },
+  "status": "BLOCKED"
+}

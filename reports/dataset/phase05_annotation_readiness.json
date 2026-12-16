@@ -1,0 +1,15 @@
+{
+  "phase": "0.5",
+  "report_type": "annotation_readiness",
+  "generated_at": "2026-12-16T17:30:00Z",
+  "annotation_version": "ann-v0.5",
+  "annotated_clips": 0,
+  "complete_clips": 0,
+  "unresolved_disagreements": 0,
+  "critical_categories_requiring_two_reviewers": [
+    "falls_collapse",
+    "safe_staged_distress"
+  ],
+  "independent_modality_enforced": true,
+  "status": "READY_FOR_ANNOTATION_OPERATIONS"
+}

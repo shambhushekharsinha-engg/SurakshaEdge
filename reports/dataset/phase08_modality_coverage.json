@@ -1,0 +1,13 @@
+{
+  "phase": "0.8",
+  "schema_version": "0.8.0",
+  "report_type": "modality_coverage",
+  "generated_at": "2026-12-16T17:50:00Z",
+  "counts": {"both": 0, "video_only": 0, "audio_only": 0, "neither": 0},
+  "mode_suitability": {
+    "vision_only": {"eligible_count": 0, "supported": false},
+    "audio_only": {"eligible_count": 0, "supported": false},
+    "fusion": {"eligible_count": 0, "supported": false},
+    "multimodal": {"eligible_count": 0, "supported": false}
+  }
+}

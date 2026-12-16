@@ -1,0 +1,14 @@
+{
+  "phase": "0.8",
+  "schema_version": "0.8.0",
+  "report_type": "baseline_execution",
+  "generated_at": "2026-12-16T17:50:00Z",
+  "final_status": "PHASE08_SOFTWARE_PASS_DATA_BLOCKED",
+  "real_world_baseline_status": "BLOCKED_NO_APPROVED_MEDIA",
+  "modes": {
+    "vision_only": {"status": "NOT_RUN", "metrics": null},
+    "audio_only": {"status": "NOT_RUN", "metrics": null},
+    "fusion": {"status": "NOT_RUN", "metrics": null},
+    "multimodal": {"status": "NOT_RUN", "metrics": null}
+  }
+}

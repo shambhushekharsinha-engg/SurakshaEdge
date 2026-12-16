@@ -1,0 +1,11 @@
+{
+  "phase": "0.8",
+  "schema_version": "0.8.0",
+  "report_type": "permission_audit",
+  "generated_at": "2026-12-16T17:50:00Z",
+  "records_audited": 0,
+  "permission_complete": 0,
+  "revoked": 0,
+  "expired": 0,
+  "pii_scrubbed": true
+}

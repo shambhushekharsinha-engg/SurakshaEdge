@@ -1,0 +1,12 @@
+{
+  "phase": "0.5",
+  "report_type": "freeze_readiness",
+  "generated_at": "2026-12-16T17:30:00Z",
+  "dataset_version": "pilot-v0.5",
+  "status": "BLOCKED",
+  "reason": "Insufficient approved eligible clips (0 < 75 minimum threshold).",
+  "approved_eligible_count": 0,
+  "min_required": 75,
+  "split_strategy": "deterministic_source_grouped_70_15_15",
+  "test_split_locked": false
+}

@@ -1,0 +1,18 @@
+{
+  "phase": "0.5",
+  "report_type": "category_coverage",
+  "generated_at": "2026-12-16T17:30:00Z",
+  "total_target": 100,
+  "min_usable_threshold": 75,
+  "total_approved": 0,
+  "total_shortage": 100,
+  "categories": {
+    "falls_collapse": {"target": 18, "acquired": 0, "approved": 0, "shortage": 18},
+    "safe_staged_distress": {"target": 12, "acquired": 0, "approved": 0, "shortage": 12},
+    "sports_exercise": {"target": 12, "acquired": 0, "approved": 0, "shortage": 12},
+    "dancing_celebrations": {"target": 10, "acquired": 0, "approved": 0, "shortage": 10},
+    "crowd_shouting_cheering": {"target": 12, "acquired": 0, "approved": 0, "shortage": 12},
+    "normal_walking_interaction": {"target": 16, "acquired": 0, "approved": 0, "shortage": 16},
+    "environmental_challenges": {"target": 20, "acquired": 0, "approved": 0, "shortage": 20}
+  }
+}

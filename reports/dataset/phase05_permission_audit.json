@@ -1,0 +1,13 @@
+{
+  "phase": "0.5",
+  "report_type": "permission_audit",
+  "generated_at": "2026-12-16T17:30:00Z",
+  "records_audited": 0,
+  "eligible_count": 0,
+  "blocked_count": 0,
+  "quarantined_count": 0,
+  "expired_count": 0,
+  "revoked_consent_count": 0,
+  "pii_scrubbed": true,
+  "notes": "Permission and consent governance rules active via eval/acquisition.py:check_eligibility."
+}
