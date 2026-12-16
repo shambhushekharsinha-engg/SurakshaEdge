@@ -1,16 +1,15 @@
-# SurakshaEdge — Dataset Annotation Specification
+# SurakshaEdge — Dataset Annotation Specification (Phase 0.2)
 
-## Schema (`eval/labels.csv`)
-Each row supports:
-- `clip_id`: Unique clip identifier (e.g. `POS_S01_gate_T01`).
-- `source_id`: Source recording/session ID used to prevent train/val/test leakage.
-- `split`: `dev`, `validation`, or `test`.
-- `expected_tier`: `ALERT`, `ADVISORY`, `NONE`, or `UNCERTAIN`.
-- `class`: `positive`, `hard_negative`, `vision_only`, `audio_only`.
-- `onset_s` / `event_start`, `end_s` / `event_end`: Incident window in seconds (`0 <= start <= end`).
-- `notes`: Optional annotator notes.
+## Independent Modality Rules
+1. **Video and audio must be annotated independently** before assigning `expected_tier`.
+2. A fall or struggle does **not** automatically imply a scream.
+3. Loud music, cheering, or shouting is **not** automatically distress.
+4. Separate observable evidence from assumptions about intent.
+5. Annotators must mark ambiguous events as `UNCERTAIN` with `uncertainty_reason`.
+6. Critical clips should receive independent review by two annotators; disagreements are logged and resolved in review.
+7. **Never** generate ground-truth annotations from model predictions.
 
-## Modality Independence
-- A visual fall or struggle does **not** automatically imply a scream (`vision_only` -> `ADVISORY`).
-- Loud audio alone does **not** automatically imply an assault (`audio_only` -> `ADVISORY`).
-- Only corroborated visual + audio distress within `1.5 s` maps to `ALERT`.
+## Schemas
+- **Video:** `clip_id`, `event_id`, `visual_event`, `event_start`, `event_end`, `person_count`, `posture`, `movement`, `occlusion`, `lighting`, `camera_view`, `ground_truth`, `annotator_id`, `review_status`.
+- **Audio:** `clip_id`, `event_id`, `audio_event`, `start_time`, `end_time`, `background_noise`, `speaker_count`, `audio_quality`, `ground_truth`, `annotator_id`, `review_status`.
+- **Incident:** `clip_id`, `visual_evidence`, `audio_evidence`, `incident_type`, `expected_tier` (`ALERT`, `ADVISORY`, `NONE`, `UNCERTAIN`), `confidence`, `uncertainty_reason`, `notes`.

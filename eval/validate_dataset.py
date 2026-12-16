@@ -15,10 +15,11 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
+from surakshaedge.eval.manifest import REVIEW_STATUSES, compute_sha256, load_manifest
 from surakshaedge.eval.metrics import SUPPORTED_TIERS
 
 VALID_SPLITS = ("dev", "validation", "test")
-REQUIRED_DATA_DIRS = ("raw", "processed", "annotations", "metadata", "splits")
+REQUIRED_DATA_DIRS = ("raw", "processed", "annotations", "metadata", "splits", "quarantine")
 
 
 def ensure_dataset_layout(data_root: str = "data") -> List[str]:
@@ -90,6 +91,61 @@ def validate_dataset(
     return {
         "valid": len(errors) == 0,
         "row_count": len(rows),
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+
+def validate_manifest(manifest_path: str, check_files: bool = True) -> Dict[str, Any]:
+    """Validate governance manifest for approvals, licences, consent, duplicates, and checksums."""
+    records = load_manifest(manifest_path)
+    errors: List[str] = []
+    warnings: List[str] = []
+    seen_ids: Set[str] = set()
+    seen_hashes: Set[str] = set()
+    counts = {s: 0 for s in REVIEW_STATUSES}
+
+    for idx, r in enumerate(records, start=2):
+        if not r.clip_id:
+            errors.append(f"Row {idx}: missing clip_id")
+            continue
+        if r.clip_id in seen_ids:
+            errors.append(f"Row {idx} ({r.clip_id}): duplicate clip_id")
+        seen_ids.add(r.clip_id)
+
+        if r.review_status not in REVIEW_STATUSES:
+            errors.append(f"Row {idx} ({r.clip_id}): invalid review_status '{r.review_status}'")
+        else:
+            counts[r.review_status] += 1
+
+        if r.review_status == "APPROVED":
+            if not r.source_id:
+                errors.append(f"Row {idx} ({r.clip_id}): APPROVED record missing source_id")
+            if not r.licence_name or not r.permission_evidence:
+                errors.append(f"Row {idx} ({r.clip_id}): APPROVED record missing licence/permission evidence")
+            if not r.consent_status:
+                errors.append(f"Row {idx} ({r.clip_id}): APPROVED record missing consent_status")
+
+        if r.checksum_sha256:
+            if r.checksum_sha256 in seen_hashes:
+                errors.append(f"Row {idx} ({r.clip_id}): duplicate checksum_sha256")
+            seen_hashes.add(r.checksum_sha256)
+
+        if check_files and r.review_status == "APPROVED" and r.local_media_path:
+            mp = Path(r.local_media_path)
+            if not mp.exists():
+                errors.append(f"Row {idx} ({r.clip_id}): missing approved media {mp}")
+            elif r.checksum_sha256 and compute_sha256(mp) != r.checksum_sha256:
+                errors.append(f"Row {idx} ({r.clip_id}): checksum mismatch for {mp}")
+
+    return {
+        "valid": len(errors) == 0,
+        "total_records": len(records),
+        "approved_count": counts["APPROVED"],
+        "quarantined_count": counts["QUARANTINED"],
+        "unreviewed_count": counts["PENDING_REVIEW"],
+        "rejected_count": counts["REJECTED"],
+        "expired_count": counts["EXPIRED"],
         "errors": errors,
         "warnings": warnings,
     }
