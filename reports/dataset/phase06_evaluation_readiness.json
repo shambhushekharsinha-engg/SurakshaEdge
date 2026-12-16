@@ -1,0 +1,11 @@
+{
+  "phase": "0.6",
+  "report_type": "evaluation_readiness",
+  "generated_at": "2026-12-16T17:40:00Z",
+  "status": "BLOCKED",
+  "real_world_baseline_status": "BLOCKED_NO_APPROVED_MEDIA",
+  "blocking_reasons": [
+    "Insufficient approved eligible clips (0 < 75 minimum threshold)."
+  ],
+  "approved_eligible_count": 0
+}

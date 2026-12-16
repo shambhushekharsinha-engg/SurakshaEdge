@@ -101,6 +101,9 @@ class ClipAnnotationBundle:
     annotations: List[ModalityAnnotation] = field(default_factory=list)
     disagreement: Optional[DisagreementRecord] = None
     reviewer_approved: bool = False
+    critical_categories: tuple[str, ...] = CRITICAL_CATEGORIES
+    correction_history: List[Dict[str, Any]] = field(default_factory=list)
+    requires_new_freeze: bool = False
 
     def add_annotation(self, ann: ModalityAnnotation) -> None:
         if ann.clip_id != self.clip_id:
@@ -163,7 +166,7 @@ class ClipAnnotationBundle:
     def check_completeness(self) -> Dict[str, Any]:
         """Check whether the clip meets annotation completeness & review rules."""
         missing: List[str] = []
-        required_count = 2 if self.category in CRITICAL_CATEGORIES else 1
+        required_count = 2 if self.category in self.critical_categories else 1
         if len(self.annotations) < required_count:
             missing.append(
                 f"requires_{required_count}_independent_annotations_has_{len(self.annotations)}"
@@ -175,9 +178,47 @@ class ClipAnnotationBundle:
             "complete": len(missing) == 0,
             "missing": missing,
             "annotation_count": len(self.annotations),
-            "requires_two_reviewers": self.category in CRITICAL_CATEGORIES,
+            "requires_two_reviewers": self.category in self.critical_categories,
             "has_unresolved_disagreement": (
                 self.disagreement is not None
                 and self.disagreement.resolution_status != "RESOLVED"
             ),
+            "requires_new_freeze": self.requires_new_freeze,
         }
+
+    def apply_correction(
+        self,
+        reviewer_id: str,
+        corrected_visual_evidence: str,
+        corrected_audio_evidence: str,
+        corrected_incident_tier: str,
+        reason: str,
+        new_version: str,
+        uncertainty_reason: str = "",
+    ) -> ModalityAnnotation:
+        """Record a versioned annotation correction while preserving prior versions."""
+        if not reason.strip():
+            raise ValueError("Correction reason is required")
+        prior_versions = [a.annotation_version for a in self.annotations]
+        corrected = ModalityAnnotation(
+            clip_id=self.clip_id,
+            annotator_id=reviewer_id,
+            visual_evidence=corrected_visual_evidence,
+            audio_evidence=corrected_audio_evidence,
+            incident_tier=corrected_incident_tier,
+            category=self.category,
+            annotation_version=new_version,
+            uncertainty_reason=uncertainty_reason,
+            notes=f"correction:{reason}",
+        )
+        self.correction_history.append(
+            {
+                "reviewer_id": reviewer_id,
+                "reason": reason,
+                "prior_versions": prior_versions,
+                "new_version": new_version,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        self.requires_new_freeze = True
+        return corrected

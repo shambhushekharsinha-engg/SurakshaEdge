@@ -62,6 +62,7 @@ class PermissionRecord:
     participant_consent_obtained: bool = False
     consent_covers_research: bool = False
     consent_revoked: bool = False
+    permission_revoked: bool = False
     retention_deadline: str = ""  # ISO-8601 date or timestamp, empty if none
     geographic_restrictions: str = ""
     licence_id: str = ""
@@ -189,6 +190,8 @@ def check_eligibility(
 
     if perm.consent_revoked:
         reasons.append("consent_revoked")
+    if perm.permission_revoked:
+        reasons.append("permission_revoked")
 
     if perm.participant_consent_required:
         if not perm.participant_consent_obtained:

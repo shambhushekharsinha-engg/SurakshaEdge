@@ -1,0 +1,13 @@
+{
+  "phase": "0.6",
+  "report_type": "permission_integrity",
+  "generated_at": "2026-12-16T17:40:00Z",
+  "records_audited": 0,
+  "eligible_count": 0,
+  "revoked_count": 0,
+  "consent_withdrawn_count": 0,
+  "expired_count": 0,
+  "affected_frozen_versions": [],
+  "fail_closed_enforced": true,
+  "pii_scrubbed": true
+}
