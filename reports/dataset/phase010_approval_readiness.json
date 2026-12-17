@@ -1,0 +1,8 @@
+{
+  "phase": "0.10",
+  "report_type": "approval_readiness",
+  "approved_for_evaluation": 0,
+  "min_required_for_freeze": 75,
+  "freeze_gate_blocked": true,
+  "status": "BLOCKED_NO_APPROVED_MEDIA"
+}

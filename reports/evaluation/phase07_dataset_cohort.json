@@ -1,0 +1,9 @@
+{
+  "phase": "0.7",
+  "report_type": "dataset_cohort",
+  "dataset_version": "none",
+  "split_name": "test",
+  "cohort_clip_count": 0,
+  "cohort_clip_ids": [],
+  "status": "BLOCKED"
+}

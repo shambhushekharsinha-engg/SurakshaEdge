@@ -1,0 +1,13 @@
+{
+  "phase": "0.6",
+  "report_type": "annotation_quality",
+  "generated_at": "2026-12-16T17:40:00Z",
+  "total_bundles": 0,
+  "complete_bundles": 0,
+  "unresolved_disagreements": 0,
+  "uncertain_count": 0,
+  "uncertain_pct": 0.0,
+  "critical_categories": ["falls_collapse", "safe_staged_distress"],
+  "two_reviewer_independence_enforced": true,
+  "correction_versioning_enabled": true
+}

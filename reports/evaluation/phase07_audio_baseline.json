@@ -1,0 +1,8 @@
+{
+  "phase": "0.7",
+  "mode": "audio_only",
+  "status": "NOT_RUN",
+  "reason": "BLOCKED_NO_APPROVED_MEDIA",
+  "audio_mode_distinction": "trained_mfcc_cnn vs heuristic_energy_fallback",
+  "metrics": null
+}

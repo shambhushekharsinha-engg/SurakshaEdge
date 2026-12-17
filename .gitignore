@@ -73,9 +73,15 @@ logs/
 
 # Media & archives
 data/raw/
+data/processed/
+data/quarantine/
 data/clips/
 !data/clips/synthetic_short.mp4
 data/audio/
+data/metadata/*consent*
+data/metadata/*private*
+*consent*.pdf
+*consent*.csv
 *.mp4
 !data/clips/synthetic_short.mp4
 *.wav

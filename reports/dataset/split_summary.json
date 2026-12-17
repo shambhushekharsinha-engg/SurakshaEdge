@@ -1,0 +1,11 @@
+{
+  "dataset_version": "pilot-v0.2",
+  "seed": 42,
+  "total_approved": 0,
+  "counts": {
+    "train": 0,
+    "validation": 0,
+    "test": 0
+  },
+  "status": "BLOCKED_NO_APPROVED_MEDIA"
+}

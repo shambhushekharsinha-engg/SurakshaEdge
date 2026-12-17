@@ -1,0 +1,9 @@
+{
+  "dataset_version": "pilot-v0.4",
+  "valid": true,
+  "approved_count": 0,
+  "errors": [],
+  "warnings": [
+    "No approved real-world manifest registered."
+  ]
+}

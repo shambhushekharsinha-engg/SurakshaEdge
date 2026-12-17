@@ -1,0 +1,27 @@
+{
+  "phase": "0.11B",
+  "report_type": "human_browser_verification_worksheet",
+  "total_urls_accounted_for": 37,
+  "urls_reviewed_in_browser": 0,
+  "accessible_pages": 0,
+  "inaccessible_pages": 0,
+  "actual_videos_confirmed": 0,
+  "creator_verified": 0,
+  "licence_evidence_verified": 0,
+  "ml_research_permission_established": 0,
+  "consent_privacy_review_completed": 0,
+  "demo_only_candidates": 0,
+  "evaluation_approved_candidates": 0,
+  "rejected_or_quarantined_candidates": 0,
+  "not_checked_count": 37,
+  "remaining_category_shortages": {
+    "falls_collapse": 18,
+    "safe_staged_distress": 12,
+    "sports_exercise": 12,
+    "dancing_celebrations": 10,
+    "crowd_shouting_cheering": 12,
+    "normal_walking_interaction": 16,
+    "environmental_challenges": 20
+  },
+  "limitation": "Browser inspection was not executed in this offline environment; all 37 records remain NOT_CHECKED with zero fabricated review outcomes."
+}

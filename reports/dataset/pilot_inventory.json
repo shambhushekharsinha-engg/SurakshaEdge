@@ -1,0 +1,20 @@
+{
+  "dataset_version": "pilot-v0.3",
+  "total_records": 0,
+  "status_counts": {
+    "APPROVED": 0,
+    "QUARANTINED": 0,
+    "REJECTED": 0,
+    "PENDING_REVIEW": 0,
+    "EXPIRED": 0
+  },
+  "modality_coverage": {
+    "both": 0,
+    "video_only": 0,
+    "audio_only": 0,
+    "neither": 0
+  },
+  "total_target": 100,
+  "total_approved": 0,
+  "status": "BLOCKED_NO_APPROVED_MEDIA"
+}

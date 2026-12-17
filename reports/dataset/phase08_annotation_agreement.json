@@ -1,0 +1,9 @@
+{
+  "phase": "0.8",
+  "schema_version": "0.8.0",
+  "report_type": "annotation_agreement",
+  "generated_at": "2026-12-16T17:50:00Z",
+  "two_reviewer_clips": 0,
+  "unresolved_disagreements": 0,
+  "resolved_disagreements": 0
+}

@@ -1,0 +1,12 @@
+{
+  "dataset_version": "pilot-v0.4",
+  "config": "configs/cpu.yaml",
+  "status": "BLOCKED",
+  "reason": "0 approved real-world clips available (minimum pilot threshold: 75).",
+  "modalities": {
+    "vision": "BLOCKED",
+    "audio": "BLOCKED",
+    "multimodal_no_fusion": "BLOCKED",
+    "multimodal_fusion": "BLOCKED"
+  }
+}

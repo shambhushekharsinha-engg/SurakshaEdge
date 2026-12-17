@@ -1,0 +1,10 @@
+{
+  "phase": "0.6",
+  "report_type": "duplicate_audit",
+  "generated_at": "2026-12-16T17:40:00Z",
+  "exact_checksum_duplicates": 0,
+  "duplicate_clip_ids": 0,
+  "near_duplicate_candidates": 0,
+  "auto_delete": false,
+  "limitations": "Near-duplicate detection is heuristic and requires human reviewer confirmation; no files are automatically deleted or rejected."
+}

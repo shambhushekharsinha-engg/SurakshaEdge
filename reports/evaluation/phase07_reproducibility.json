@@ -1,0 +1,8 @@
+{
+  "phase": "0.7",
+  "report_type": "reproducibility",
+  "dataset_version": "none",
+  "manifest_sha256": "none",
+  "metric_definitions_version": "0.7.0",
+  "status": "BLOCKED"
+}

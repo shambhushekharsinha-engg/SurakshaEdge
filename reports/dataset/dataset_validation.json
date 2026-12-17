@@ -1,0 +1,11 @@
+{
+  "dataset_version": "pilot-v0.2",
+  "valid": true,
+  "approved_count": 0,
+  "quarantined_count": 0,
+  "unreviewed_count": 0,
+  "errors": [],
+  "warnings": [
+    "No approved pilot media manifest registered yet."
+  ]
+}
