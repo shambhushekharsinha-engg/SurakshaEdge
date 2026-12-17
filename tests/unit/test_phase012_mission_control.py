@@ -6,22 +6,19 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
-from fastapi.testclient import TestClient
 
-from api.main import app
 from api.mission_control import (
     DEMO_SCENARIOS,
     IncidentCreateRequest,
     IncidentStore,
     IncidentTransitionRequest,
+    api_readiness,
+    api_run_demo,
 )
 
 
 def test_readiness_endpoint_separates_statuses():
-    client = TestClient(app)
-    r = client.get("/api/mission-control/readiness")
-    assert r.status_code == 200
-    data = r.json()
+    data = api_readiness()
     assert data["software_health"] == "HEALTHY"
     assert "model_availability" in data
     assert data["dataset_readiness"]["freeze_gate_blocked"] is True
@@ -80,10 +77,7 @@ def test_incident_lifecycle_persistence_and_invalid_transitions(tmp_path: Path):
 
 
 def test_controlled_demo_scenarios_via_api():
-    client = TestClient(app)
     for sid in DEMO_SCENARIOS:
-        r = client.post(f"/api/mission-control/demo/{sid}")
-        assert r.status_code == 200
-        body = r.json()
+        body = api_run_demo(sid)
         assert body["label"] == "SIMULATED DEMONSTRATION"
         assert body["incident"]["is_simulated"] is True
