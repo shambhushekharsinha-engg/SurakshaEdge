@@ -2,6 +2,7 @@
 # (ultralytics/torch/opencv are edge-only and excluded from cloud build)
 
 fastapi>=0.110
+httpx2>=2.0
 uvicorn[standard]>=0.29
 websockets>=12
 pydantic>=2.6
