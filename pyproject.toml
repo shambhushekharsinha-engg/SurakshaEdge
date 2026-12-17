@@ -26,6 +26,7 @@ dependencies = [
   "onnx>=1.16",
   "onnxruntime>=1.17",
   "fastapi>=0.110",
+  "httpx2>=2.0",
   "uvicorn[standard]>=0.29",
   "websockets>=12",
   "pydantic>=2.6",
