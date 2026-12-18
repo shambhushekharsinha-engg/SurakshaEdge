@@ -201,3 +201,15 @@ Open `http://127.0.0.1:8000` and click **Run Live Demo (<3s)** or **Simulate ALE
 
 - **Licence:** GNU Affero General Public License v3.0 ([LICENSE](LICENSE)). Ultralytics YOLOv8 is AGPL-3.0; commercial proprietary rollouts require an Ultralytics enterprise licence.
 - **Sources:** NCRB *Crime in India 2023*; *The Week* (31 Aug 2026), *The Wire* (6 Sep 2026), *Newslaundry* (10 Sep 2026); Jocher et al., *Ultralytics YOLOv8* (2023); Lin et al., *COCO* (ECCV 2014); Piczak (IEEE MLSP 2015).
+
+---
+
+## Phase 0.12 Mission Control & Dataset Governance
+
+- **Mission Control API (`api/mission_control.py`)**:
+  - `GET /api/mission-control/readiness`: Separate `software_health`, `model_availability`, `dataset_readiness`, and `real_world_validation` (`BLOCKED_NO_APPROVED_MEDIA` until >= 75 approved clips).
+  - `GET /api/mission-control/incidents` & `POST /api/mission-control/incidents`: SQLite-persisted explainable multimodal incidents.
+  - `POST /api/mission-control/incidents/{incident_id}/transition`: Server-side validated operator lifecycle (`NEW` -> `ACKNOWLEDGED` -> `INVESTIGATING` -> `RESOLVED`, `ESCALATED`, `FALSE_ALARM`) with append-only `activity_history`.
+  - `POST /api/mission-control/demo/{scenario_id}`: 4 isolated `SIMULATED DEMONSTRATION` scenarios (`possible_fall_collapse`, `loud_cheering_no_distress`, `missing_audio_modality`, `uncertain_conflicting_evidence`).
+- **Documentation**: [PHASE012_ARCHITECTURE.md](docs/PHASE012_ARCHITECTURE.md), [PHASE012_OPERATOR_GUIDE.md](docs/PHASE012_OPERATOR_GUIDE.md), [PHASE012_DEMO_SCRIPT.md](docs/PHASE012_DEMO_SCRIPT.md), [PHASE012_FINAL_ACCEPTANCE.md](docs/PHASE012_FINAL_ACCEPTANCE.md).
+
