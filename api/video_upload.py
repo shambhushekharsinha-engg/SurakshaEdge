@@ -23,6 +23,90 @@ ALLOWED_EXTENSIONS = (".mp4", ".mov", ".mkv", ".avi", ".webm")
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB
 
 
+def run_video_frame_inspection(
+    media_path: Path, sample_every: int = 15, max_frames: int = 10
+) -> Dict[str, Any]:
+    """Decode sampled frames from a video and run existing inference pipeline if available."""
+    try:
+        import cv2
+    except ImportError as exc:
+        return {
+            "inspection_status": "DECODER_UNAVAILABLE",
+            "sampled_frames": 0,
+            "findings": [],
+            "peak_k_score": 0.0,
+            "peak_tier": "NONE",
+            "error": str(exc),
+        }
+
+    cap = cv2.VideoCapture(str(media_path))
+    if not cap.isOpened():
+        return {
+            "inspection_status": "DECODE_FAILED",
+            "sampled_frames": 0,
+            "findings": [],
+            "peak_k_score": 0.0,
+            "peak_tier": "NONE",
+        }
+
+    findings = []
+    peak_k = 0.0
+    peak_tier = "NONE"
+    sampled = 0
+    idx = 0
+    try:
+        from edge.fusion import FusionGate
+        from edge.kinematics import KinematicsEngine
+        from edge.pose import PoseEstimator
+
+        pose = PoseEstimator()
+        kin = KinematicsEngine()
+        fusion = FusionGate()
+        has_pipeline = True
+    except Exception:
+        has_pipeline = False
+
+    try:
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+        while sampled < max_frames:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            if idx % max(1, sample_every) == 0:
+                ts_ms = round((idx / fps) * 1000.0, 2) if fps > 0 else 0.0
+                if has_pipeline:
+                    ts_ns = int(ts_ms * 1_000_000)
+                    poses = pose.predict(frame, ts_ns)
+                    k_res = kin.update(poses, ts_ns) if poses else None
+                    k_score = float(getattr(k_res, "k_t", 0.0)) if k_res is not None else 0.0
+                    decision = fusion.update(
+                        k_flag=bool(k_score >= 0.62),
+                        s_flag=False,
+                        K_t=k_score,
+                        S_t=0.0,
+                        ts_ns=ts_ns,
+                    )
+                    if k_score > peak_k:
+                        peak_k = k_score
+                    if decision.tier == "ALERT" or (decision.tier == "ADVISORY" and peak_tier != "ALERT"):
+                        peak_tier = decision.tier
+                    findings.append({"timestamp_ms": ts_ms, "k_score": round(k_score, 4), "tier": decision.tier})
+                else:
+                    findings.append({"timestamp_ms": ts_ms, "tier": "UNAVAILABLE"})
+                sampled += 1
+            idx += 1
+    finally:
+        cap.release()
+
+    return {
+        "inspection_status": "INSPECTION_COMPLETED" if has_pipeline else "DECODED_PIPELINE_UNAVAILABLE",
+        "sampled_frames": sampled,
+        "findings": findings,
+        "peak_k_score": round(peak_k, 4),
+        "peak_tier": peak_tier,
+    }
+
+
 def inspect_uploaded_bytes(filename: str, payload: bytes) -> Dict[str, Any]:
     """Validate and inspect uploaded video bytes in an auto-cleaned temp directory."""
     ext = Path(filename).suffix.lower()
@@ -41,6 +125,11 @@ def inspect_uploaded_bytes(filename: str, payload: bytes) -> Dict[str, Any]:
         safe_path = Path(tmpdir) / f"{inspection_id}{ext}"
         safe_path.write_bytes(payload)
         res = inspect_media_pyav(safe_path)
+        frame_report = (
+            run_video_frame_inspection(safe_path)
+            if (not res.corrupt and res.video_available)
+            else None
+        )
     cleanup_verified = not safe_path.exists()
 
     return {
@@ -57,6 +146,7 @@ def inspect_uploaded_bytes(filename: str, payload: bytes) -> Dict[str, Any]:
         "fps": res.fps,
         "streams": res.streams,
         "error": res.error,
+        "frame_inspection": frame_report,
         "cleanup_verified": cleanup_verified,
     }
 
