@@ -5,17 +5,21 @@ from __future__ import annotations
 import base64
 import threading
 import time
+from collections import deque
 from datetime import datetime, timezone
-from typing import Any, Dict
+from typing import Any, Deque, Dict
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+
+from api.auth_guard import verify_deployment_token
 
 router = APIRouter(prefix="/api/webcam", tags=["webcam"])
 
 _stream_lock = threading.Lock()
 _active_stream_camera: int | None = None
+_latency_samples: Deque[float] = deque(maxlen=200)
 _last_frame_stats: Dict[str, Any] = {
     "frames_processed": 0,
     "last_tier": "NONE",
@@ -27,13 +31,21 @@ _last_frame_stats: Dict[str, Any] = {
 }
 
 
-@router.get("/status")
+@router.get("/status", dependencies=[Depends(verify_deployment_token)])
 def webcam_status() -> Dict[str, Any]:
     """Report real webcam stream state and last measured processing statistics."""
     with _stream_lock:
+        samples = sorted(_latency_samples)
+        avg_lat = round(sum(samples) / len(samples), 2) if samples else 0.0
+        p50_lat = round(samples[len(samples) // 2], 2) if samples else 0.0
+        p95_idx = min(len(samples) - 1, int(len(samples) * 0.95)) if samples else 0
+        p95_lat = round(samples[p95_idx], 2) if samples else 0.0
         return {
             "active": _active_stream_camera is not None,
             "active_camera_index": _active_stream_camera,
+            "avg_latency_ms": avg_lat,
+            "p50_latency_ms": p50_lat,
+            "p95_latency_ms": p95_lat,
             "privacy_mode": "VOLATILE_RAM_ONLY",
             "raw_footage_persisted": False,
             "stats": dict(_last_frame_stats),
@@ -46,7 +58,7 @@ class WebcamFrameIn(BaseModel):
     camera_id: str = "webcam-0"
 
 
-@router.post("/analyze-frame")
+@router.post("/analyze-frame", dependencies=[Depends(verify_deployment_token)])
 def analyze_webcam_frame(body: WebcamFrameIn) -> Dict[str, Any]:
     """Decode a base64 JPEG frame in volatile RAM and run pose + kinematics + fusion."""
     t0 = time.perf_counter()
