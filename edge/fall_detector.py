@@ -50,7 +50,7 @@ class SinglePersonFallDetector:
         ts_ns: int,
     ) -> FallResult:
         """Evaluate a single person's bbox (x1,y1,x2,y2) and COCO-17 keypoints (x,y,conf)."""
-        if not bbox or len(bbox) != 4:
+        if bbox is None or len(bbox) != 4:
             return FallResult(
                 state="INSUFFICIENT_EVIDENCE",
                 score=0.0,
