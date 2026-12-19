@@ -83,7 +83,7 @@ def run_video_frame_inspection(
                     ts_ns = int(ts_ms * 1_000_000)
                     poses = pose.predict(frame, ts_ns)
                     k_res = kin.update(poses, ts_ns) if poses else None
-                    k_score = float(getattr(k_res, "k_t", 0.0)) if k_res is not None else 0.0
+                    k_score = float(getattr(k_res, "K_t", getattr(k_res, "k_t", 0.0))) if k_res is not None else 0.0
                     decision = fusion.update(
                         k_flag=bool(k_score >= 0.62),
                         s_flag=False,

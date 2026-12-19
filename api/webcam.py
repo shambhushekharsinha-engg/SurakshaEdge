@@ -419,12 +419,19 @@ def stream_local_webcam(camera: int = 0) -> StreamingResponse:
                             reason=getattr(decision, "reason", ""),
                         )
                 latency_ms = round((time.perf_counter() - t_frame) * 1000.0, 2)
+                model_avail = _is_model_available(pose)
                 with _stream_lock:
                     _latencies_ms.append(latency_ms)
                     lat_list = list(_latencies_ms)
-                    _last_frame_stats["frames_processed"] += 1
+                    if model_avail:
+                        _last_frame_stats["frames_processed"] += 1
+                        _last_frame_stats["last_status"] = "OK"
+                        _last_frame_stats["last_k_score"] = round(k_score, 4)
+                    else:
+                        _last_frame_stats["frames_dropped"] += 1
+                        _last_frame_stats["last_status"] = "MODEL_UNAVAILABLE"
+                        _last_frame_stats["last_k_score"] = None
                     _last_frame_stats["last_tier"] = tier
-                    _last_frame_stats["last_k_score"] = round(k_score, 4)
                     _last_frame_stats["last_s_score"] = 0.0
                     _last_frame_stats["last_latency_ms"] = latency_ms
                     _last_frame_stats["p50_latency_ms"] = _percentile(lat_list, 50)
@@ -433,7 +440,7 @@ def stream_local_webcam(camera: int = 0) -> StreamingResponse:
                         timezone.utc
                     ).isoformat()
                     _last_frame_stats["audio_available"] = False
-                    _last_frame_stats["model_available"] = _is_model_available(pose)
+                    _last_frame_stats["model_available"] = model_avail
                 ok_jpg, buf = cv2.imencode(".jpg", frame)
                 if not ok_jpg:
                     continue
