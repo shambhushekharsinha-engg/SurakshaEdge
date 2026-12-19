@@ -123,6 +123,10 @@ if dashboard_dir.exists():
 
 @app.websocket("/ws/alerts")
 async def ws_alerts(websocket: WebSocket):
+    from api.auth_guard import verify_websocket_token
+
+    if await verify_websocket_token(websocket) is None:
+        return
     await websocket.accept()
     _ws_clients.append(websocket)
     logger.info("WS client connected. Total: %d", len(_ws_clients))
@@ -162,6 +166,11 @@ async def ws_stream_status(websocket: WebSocket):
               uptime_s, memory_mb, ws_client_count}
     """
     import psutil as _psutil
+
+    from api.auth_guard import verify_websocket_token
+
+    if await verify_websocket_token(websocket) is None:
+        return
     await websocket.accept()
     logger.info("Stream-status WS client connected")
     _proc = _psutil.Process()
