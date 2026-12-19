@@ -76,7 +76,10 @@ def test_incident_lifecycle_persistence_and_invalid_transitions(tmp_path: Path):
     assert loaded["status"] == "RESOLVED"
 
 
-def test_controlled_demo_scenarios_via_api():
+def test_controlled_demo_scenarios_via_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import api.mission_control as mc_mod
+
+    monkeypatch.setattr(mc_mod, "_default_store", IncidentStore(db_path=tmp_path / "mc_demo.db"))
     for sid in DEMO_SCENARIOS:
         body = api_run_demo(sid)
         assert body["label"] == "SIMULATED DEMONSTRATION"
