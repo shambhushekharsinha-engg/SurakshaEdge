@@ -158,25 +158,47 @@ def webcam_status() -> Dict[str, Any]:
             "privacy_mode": "VOLATILE_RAM_ONLY",
             "raw_footage_persisted": False,
             "stats": dict(_last_frame_stats),
+            "latency_percentiles": compute_latency_percentiles(_latency_samples_ms),
         }
 
 
 def compute_latency_percentiles(samples_ms: list[float]) -> Dict[str, Any]:
     """Compute p50/p95 latency from monotonic durations.
 
-    Returns INSUFFICIENT_SAMPLE_SIZE when fewer than 2 samples exist.
+    Rejects negative, NaN, and infinite values. Returns INSUFFICIENT_SAMPLE_SIZE
+    when fewer than 2 valid samples exist.
     """
-    if len(samples_ms) < 2:
+    import math
+
+    valid = sorted(
+        float(v) for v in samples_ms if math.isfinite(v) and v >= 0.0
+    )
+    if len(valid) < 2:
         return {
-            "sample_count": len(samples_ms),
+            "sample_count": len(valid),
             "p50_ms": "INSUFFICIENT_SAMPLE_SIZE",
             "p95_ms": "INSUFFICIENT_SAMPLE_SIZE",
         }
-    s = sorted(samples_ms)
-    n = len(s)
-    p50 = s[n // 2]
-    p95 = s[min(n - 1, int(0.95 * (n - 1)))]
+    n = len(valid)
+    p50 = valid[n // 2]
+    p95 = valid[min(n - 1, int(0.95 * (n - 1)))]
     return {"sample_count": n, "p50_ms": round(p50, 2), "p95_ms": round(p95, 2)}
+
+
+_latency_samples_ms: list[float] = []
+
+
+@router.post("/reset-session")
+def reset_webcam_session() -> Dict[str, Any]:
+    """Reset webcam session metrics and latency samples for a fresh session."""
+    with _stream_lock:
+        _latency_samples_ms.clear()
+        _last_frame_stats["frames_processed"] = 0
+        _last_frame_stats["frames_dropped"] = 0
+        _last_frame_stats["last_k_score"] = None
+        _last_frame_stats["last_latency_ms"] = None
+        _last_frame_stats["last_timestamp_utc"] = None
+    return {"status": "reset", "latency_percentiles": compute_latency_percentiles([])}
 
 
 class WebcamFrameIn(BaseModel):
