@@ -243,24 +243,6 @@
     @media (max-width: 1024px) {
       .header-title { font-size: .88rem; }
       .accent-bench { display: none; }
-      #stats-bar {
-        height: auto;
-        min-height: var(--statsbar-h);
-        flex-wrap: wrap;
-        gap: 6px 10px;
-        padding: 6px 12px;
-        overflow-x: visible;
-      }
-      .stat-item:not(:last-child) {
-        border-right: none;
-        margin-right: 0;
-        padding-right: 8px;
-      }
-      .stats-bar-actions {
-        margin-left: 0 !important;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
     }
 
     /* ===== STATS BAR ===== */
@@ -289,6 +271,26 @@
     .stat-badge.blue   { background: rgba(59,130,246,.18); color: var(--blue-lt); border: 1px solid rgba(59,130,246,.3); }
     .stat-badge.muted  { background: rgba(100,116,139,.18); color: var(--subtle); border: 1px solid rgba(100,116,139,.3); }
     #stat-fps-val, #stat-lat-val { font-weight: 700; color: var(--blue-lt); }
+    @media (max-width: 1024px) {
+      #stats-bar {
+        height: auto;
+        min-height: var(--statsbar-h);
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        padding: 6px 12px;
+        overflow-x: visible;
+      }
+      .stat-item:not(:last-child) {
+        border-right: none;
+        margin-right: 0;
+        padding-right: 8px;
+      }
+      .stats-bar-actions {
+        margin-left: 0 !important;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+    }
 
     /* ===== MAIN LAYOUT ===== */
     #main {
