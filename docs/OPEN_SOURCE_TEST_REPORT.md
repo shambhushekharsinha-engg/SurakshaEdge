@@ -7,9 +7,15 @@
 
 ## Code & Dependency Changes
 
-- **New runtime dependencies added:** None (`supervision`, `av`, `fiftyone` could not be cloned/installed due to SSL interception `SEC_E_UNTRUSTED_ROOT`).
-- **Application code modified:** None (no unverified external code copied or integrated).
-- **Documentation added:**
+- **New runtime dependencies added:** None (`supervision`, `av`, and `fiftyone` remain deferred / isolated and were not installed into the SurakshaEdge runtime).
+- **Upstream repositories locally inspected in `C:\SurakshaEdge\surakshaedge-research\`:**
+  - `supervision` (`293d922`, `0.34.1`, MIT)
+  - `PyAV` (`b782803`, `20.0.0pre0`, BSD-3-Clause)
+  - `cvat` (`f67217a`, HEAD, MIT)
+  - `fiftyone` (`39b19ec`, `1.23.0`, Apache-2.0)
+  - `frigate` — **NOT CLONED** (missing from `C:\SurakshaEdge\surakshaedge-research\`)
+- **Application code modified:** None (documentation-only audit update).
+- **Documentation updated:**
   - `docs/OPEN_SOURCE_INTEGRATION_AUDIT.md`
   - `docs/OPEN_SOURCE_LICENSE_REGISTER.md`
   - `docs/OPEN_SOURCE_ARCHITECTURE.md`
@@ -21,11 +27,11 @@
 | Check | Command | Result |
 | --- | --- | --- |
 | Ruff lint | `python -m ruff check .` | `All checks passed!` (exit 0) |
-| Full pytest suite | `python -m pytest -q --no-header` | `166 passed in 30.11s` (exit 0) |
+| Full pytest suite | `python -m pytest -q --no-header` | `166 passed in 47.60s` (process teardown exit `-1073741816` / `0xC0000008` after summary) |
 
-## Not Executed / Pending Online Access
+## Not Executed / Pending
 
-- Cloning and line-by-line audit of upstream repositories in `../surakshaedge-research/` (blocked by `SEC_E_UNTRUSTED_ROOT`).
+- Cloning and audit of `blakeblackshear/frigate` (not present in `C:\SurakshaEdge\surakshaedge-research\`).
 - Supervision / PyAV unit, integration, regression, and before/after performance benchmarks (packages not installed).
 - Hardware GPU / live RTSP camera soak tests (not executed in this session).
 - CVAT Docker deployment and FiftyOne offline virtualenv checks (external services not available).

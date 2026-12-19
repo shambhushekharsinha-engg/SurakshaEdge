@@ -39,7 +39,7 @@ edge/pose.py    edge/audio.py
   [Offline FiftyOne Dev Tool]  (Never mutates freeze registry or eval/labels.csv)
 ```
 
-## Frigate Reference Patterns (No Code Embedded)
+## Frigate Reference Patterns (No Code Embedded; Repo Not Yet Cloned)
 
 - **Bounded frame queues:** Keep capture loops decoupled from inference (`edge/multi_camera_coordinator.py`) to avoid unbounded RAM growth under load.
 - **Event lifecycle:** Mirror clean `start -> update -> end -> retain` transitions inside existing `api/store.py` schemas rather than running a parallel NVR database.

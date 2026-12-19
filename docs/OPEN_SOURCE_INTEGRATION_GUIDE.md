@@ -1,17 +1,11 @@
 # Open-Source Integration Guide
 
-Because this environment blocked `github.com` cloning (`schannel: SEC_E_UNTRUSTED_ROOT`), no upstream repositories were cloned into `../surakshaedge-research/` and no new dependencies were installed. Follow these exact steps once network/SSL access is available:
+Four of the five upstream repositories (`supervision`, `PyAV`, `cvat`, `fiftyone`) are now cloned in `..\surakshaedge-research\` and locally audited (see `docs/OPEN_SOURCE_INTEGRATION_AUDIT.md`). Only `blakeblackshear/frigate` remains to be cloned:
 
-## 1. Clone Research Repositories Outside SurakshaEdge
+## 1. Clone Missing Research Repository Outside SurakshaEdge
 
 ```powershell
-New-Item -ItemType Directory -Force -Path ..\surakshaedge-research | Out-Null
 Set-Location ..\surakshaedge-research
-
-git clone --depth 1 https://github.com/roboflow/supervision.git
-git clone --depth 1 https://github.com/PyAV-Org/PyAV.git
-git clone --depth 1 https://github.com/cvat-ai/cvat.git
-git clone --depth 1 https://github.com/voxel51/fiftyone.git
 git clone --depth 1 https://github.com/blakeblackshear/frigate.git
 ```
 
