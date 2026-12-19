@@ -11,13 +11,18 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
+from api.auth_guard import verify_deployment_token
 from api.url_safety import validate_and_classify_url
 from edge.pyav_adapter import inspect_media_pyav
 
-router = APIRouter(prefix="/api/video", tags=["video-inspection"])
+router = APIRouter(
+    prefix="/api/video",
+    tags=["video-inspection"],
+    dependencies=[Depends(verify_deployment_token)],
+)
 
 ALLOWED_EXTENSIONS = (".mp4", ".mov", ".mkv", ".avi", ".webm")
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB

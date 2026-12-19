@@ -11,8 +11,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from api.auth_guard import verify_deployment_token
 
 INCIDENT_STATES = (
     "NEW",
@@ -288,7 +290,11 @@ def get_mission_control_readiness() -> Dict[str, Any]:
     }
 
 
-router = APIRouter(prefix="/api/mission-control", tags=["mission-control"])
+router = APIRouter(
+    prefix="/api/mission-control",
+    tags=["mission-control"],
+    dependencies=[Depends(verify_deployment_token)],
+)
 _default_store = IncidentStore()
 
 
