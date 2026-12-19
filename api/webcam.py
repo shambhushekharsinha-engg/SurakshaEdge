@@ -158,7 +158,7 @@ def webcam_status() -> Dict[str, Any]:
             "privacy_mode": "VOLATILE_RAM_ONLY",
             "raw_footage_persisted": False,
             "stats": dict(_last_frame_stats),
-            "latency_percentiles": compute_latency_percentiles(_latency_samples_ms),
+            "latency_percentiles": compute_latency_percentiles(list(_latencies_ms)),
         }
 
 
@@ -185,18 +185,23 @@ def compute_latency_percentiles(samples_ms: list[float]) -> Dict[str, Any]:
     return {"sample_count": n, "p50_ms": round(p50, 2), "p95_ms": round(p95, 2)}
 
 
-_latency_samples_ms: list[float] = []
-
-
 @router.post("/reset-session")
 def reset_webcam_session() -> Dict[str, Any]:
     """Reset webcam session metrics and latency samples for a fresh session."""
     with _stream_lock:
-        _latency_samples_ms.clear()
+        _latencies_ms.clear()
+        _input_ts.clear()
+        _processed_ts.clear()
+        _last_frame_stats["frames_received"] = 0
         _last_frame_stats["frames_processed"] = 0
         _last_frame_stats["frames_dropped"] = 0
+        _last_frame_stats["inference_errors"] = 0
         _last_frame_stats["last_k_score"] = None
         _last_frame_stats["last_latency_ms"] = None
+        _last_frame_stats["p50_latency_ms"] = 0.0
+        _last_frame_stats["p95_latency_ms"] = 0.0
+        _last_frame_stats["input_fps"] = 0.0
+        _last_frame_stats["processed_fps"] = 0.0
         _last_frame_stats["last_timestamp_utc"] = None
     return {"status": "reset", "latency_percentiles": compute_latency_percentiles([])}
 
