@@ -625,8 +625,10 @@ async def update_camera_status(
 
 
 from api.mission_control import router as mission_control_router  # noqa: E402
+from api.video_upload import router as video_upload_router  # noqa: E402
 from api.webcam import router as webcam_router  # noqa: E402
 
 app.include_router(mission_control_router)
 app.include_router(webcam_router)
+app.include_router(video_upload_router)
 
