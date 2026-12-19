@@ -44,3 +44,18 @@ def test_slow_horizontal_low_posture_stays_none():
     res = det.evaluate_pose([80, 200, 260, 260], _kps(100, 225, 220, 225), ts_ns=1_000_000_000)
     assert res.state == "LOW_POSTURE"
     assert res.tier == "NONE"
+
+
+def test_numpy_bbox_and_low_score_horizontal_streak_stays_low_posture():
+    import numpy as np
+
+    det = SinglePersonFallDetector()
+    # Upright-ish bbox with horizontal torso (aspect_ratio=0.75 -> posture_score=0.0, drop_speed=0.0)
+    bbox = np.array([100.0, 50.0, 190.0, 170.0], dtype=np.float32)
+    kps = np.array(_kps(110, 110, 170, 110, conf=0.9), dtype=np.float32)
+    res = None
+    for i in range(4):
+        res = det.evaluate_pose(bbox, kps, ts_ns=i * 333_000_000)
+    assert res is not None
+    assert res.state == "LOW_POSTURE"
+    assert res.tier == "NONE"

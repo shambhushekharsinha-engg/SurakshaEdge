@@ -116,14 +116,14 @@ class SinglePersonFallDetector:
         drop_score = min(1.0, max(0.0, drop_speed / 2.5))
         score = round(0.55 * posture_score + 0.45 * drop_score, 4)
 
-        if is_horizontal and (drop_speed >= 1.0 or self._horizontal_streak >= 3):
+        if is_horizontal and (drop_speed >= 1.0 or (self._horizontal_streak >= 3 and score >= 0.40)):
             state = "FALL_LIKE_PATTERN" if self._horizontal_streak >= 3 else "POTENTIAL_FALL"
             return FallResult(
                 state=state,
                 score=score,
                 confidence=round(kp_conf, 3),
                 aspect_ratio=round(aspect_ratio, 3),
-                evidence=f"horizontal={is_horizontal},drop_speed={drop_speed:.2f},streak={self._horizontal_streak}",
+                evidence=f"horizontal={is_horizontal},drop_speed={drop_speed:.2f},streak={self._horizontal_streak},score={score:.4f}",
                 tier="ADVISORY",
             )
 
