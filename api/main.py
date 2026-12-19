@@ -21,6 +21,7 @@ from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from .cors_config import parse_cors_allowed_origins
 from .middleware import RateLimitMiddleware, RequestLoggingMiddleware, SecurityHeadersMiddleware
 from .schemas import EventPacketIn, FeedbackIn, InspectUrlIn, SimulateIn
 from .security import check_replay, require_token
@@ -97,9 +98,10 @@ app.add_middleware(RateLimitMiddleware, rate_per_min=60, burst=10)
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=parse_cors_allowed_origins(allow_credentials=True),
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Suraksha-Token"],
 )
 
 # Serve dashboard static files
