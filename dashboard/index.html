@@ -4283,7 +4283,7 @@ if ('serviceWorker' in navigator) {
   </div>
 </div>
 <script>
-let _webcamStream = null, _webcamTimer = null;
+let _webcamStream = null, _webcamTimer = null, _webcamInFlight = false;
 function openWebcamModal() {
   document.getElementById('webcam-modal').style.display = 'flex';
 }
@@ -4295,16 +4295,67 @@ async function startWebcam() {
   const statusEl = document.getElementById('webcam-status');
   const mjpeg = document.getElementById('webcam-mjpeg');
   const video = document.getElementById('webcam-video');
-  video.style.display = 'none';
-  mjpeg.style.display = 'block';
-  mjpeg.src = '/api/webcam/stream?t=' + Date.now();
-  statusEl.textContent = 'Live server webcam stream active (volatile RAM, zero disk writes).';
+  const canvas = document.getElementById('webcam-canvas');
+  stopWebcam();
+  mjpeg.style.display = 'none';
+  video.style.display = 'block';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    statusEl.textContent = 'Browser webcam API unavailable. Use HTTPS or localhost.';
+    return;
+  }
+  try {
+    _webcamStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    video.srcObject = _webcamStream;
+    statusEl.textContent = 'Camera granted. Sending frames to /api/webcam/analyze-frame...';
+    const ctx = canvas.getContext('2d');
+    const headers = { 'Content-Type': 'application/json' };
+    if (window._SURAKSHA_API_TOKEN) {
+      headers['Authorization'] = 'Bearer ' + window._SURAKSHA_API_TOKEN;
+    }
+    _webcamTimer = setInterval(async () => {
+      if (_webcamInFlight || !_webcamStream || video.readyState < 2) return;
+      _webcamInFlight = true;
+      try {
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const frame_b64 = canvas.toDataURL('image/jpeg', 0.7);
+        const res = await fetch('/api/webcam/analyze-frame', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ frame_b64, audio_score: 0.0, camera_id: 'browser-webcam-0' }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          statusEl.textContent = 'ERROR HTTP ' + res.status + ': ' + (data.detail || 'Inference failed');
+        } else if (data.tier === 'MODEL_UNAVAILABLE' || data.model_available === false) {
+          statusEl.textContent = 'MODEL_UNAVAILABLE: ' + (data.error || 'Pose model unavailable');
+        } else {
+          const incText = data.incident_id ? ' | Incident: ' + data.incident_id : '';
+          statusEl.textContent =
+            'Tier: ' + data.tier +
+            ' | K_t: ' + data.k_score +
+            ' | Persons: ' + data.persons_detected +
+            ' | Latency: ' + data.latency_ms + 'ms' + incText;
+        }
+      } catch (err) {
+        statusEl.textContent = 'Transmission error: ' + err.message;
+      } finally {
+        _webcamInFlight = false;
+      }
+    }, 500);
+  } catch (err) {
+    statusEl.textContent = 'Camera access denied or unavailable: ' + err.message;
+  }
 }
 function stopWebcam() {
   const mjpeg = document.getElementById('webcam-mjpeg');
+  const video = document.getElementById('webcam-video');
   if (mjpeg) { mjpeg.src = ''; mjpeg.style.display = 'none'; }
   if (_webcamTimer) { clearInterval(_webcamTimer); _webcamTimer = null; }
+  _webcamInFlight = false;
   if (_webcamStream) { _webcamStream.getTracks().forEach(t => t.stop()); _webcamStream = null; }
+  if (video) { video.srcObject = null; }
   document.getElementById('webcam-status').textContent = 'Webcam stopped.';
 }
 </script>
