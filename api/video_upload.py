@@ -12,7 +12,9 @@ from pathlib import Path
 from typing import Any, Dict
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
+from pydantic import BaseModel
 
+from api.url_safety import validate_and_classify_url
 from edge.pyav_adapter import inspect_media_pyav
 
 router = APIRouter(prefix="/api/video", tags=["video-inspection"])
@@ -63,3 +65,20 @@ def inspect_uploaded_bytes(filename: str, payload: bytes) -> Dict[str, Any]:
 async def api_inspect_upload(file: UploadFile = File(...)) -> Dict[str, Any]:
     payload = await file.read()
     return inspect_uploaded_bytes(file.filename or "upload.mp4", payload)
+
+
+class UrlValidateIn(BaseModel):
+    url: str
+
+
+@router.post("/validate-url")
+def api_validate_url(body: UrlValidateIn) -> Dict[str, Any]:
+    """Classify and SSRF-check a URL before media inspection."""
+    res = validate_and_classify_url(body.url)
+    return {
+        "url": body.url,
+        "allowed": res.allowed,
+        "classification": res.classification,
+        "reason": res.reason,
+        "stage": "url_validation_only",
+    }
