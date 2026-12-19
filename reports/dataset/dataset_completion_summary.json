@@ -1,0 +1,23 @@
+{
+  "report_type": "dataset_completion_summary",
+  "starting_main_sha": "58c276d",
+  "status": "BLOCKED",
+  "final_decision": "PARTIAL PASS",
+  "target_clips": 100,
+  "min_freeze_gate": 75,
+  "approved_evaluation_clips": 0,
+  "pending_sources": [
+    "XD-Violence",
+    "UP-Fall Detection",
+    "MIVIA Audio Events",
+    "UR Fall Detection",
+    "Nonspeech7k"
+  ],
+  "tracks": {
+    "visual_evaluation": "BLOCKED_NO_APPROVED_MEDIA",
+    "audio_evaluation": "BLOCKED_NO_APPROVED_MEDIA",
+    "multimodal_evaluation": "BLOCKED_NO_APPROVED_MEDIA"
+  },
+  "webcam_physical_demo": "USER_CONFIRMED_SCORE_AND_RED_ALERT_VIDEO_ONLY",
+  "live_webcam_audio_available": false
+}
