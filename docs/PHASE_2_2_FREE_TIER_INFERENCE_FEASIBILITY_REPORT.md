@@ -47,11 +47,11 @@
 - **Strengths:** Existing `deployment/modal/` foundation already validated offline (`py_compile` exit `0`), native FastAPI ASGI + WebSocket support.
 - **Official sources:** Modal Pricing & Docs (`https://modal.com/pricing`, `https://modal.com/docs`).
 
-### C. Hugging Face Spaces (CPU Basic)
-- **Free resource type:** Free CPU container (2 vCPU, 16 GB RAM, 50 GB ephemeral disk).
-- **Zero-spend protection:** No credit card required for free CPU Basic Spaces; sleeps after 48h of inactivity; no overage billing path on the free tier.
-- **Caveats:** Must verify WebSocket stability, Docker/FastAPI startup compatibility, and Terms of Service suitability for continuous webcam streaming before relying on it.
-- **Official sources:** Hugging Face Spaces Overview & Pricing (`https://huggingface.co/spaces`, `https://huggingface.co/docs/hub/spaces-overview`).
+### C. Hugging Face Spaces (CPU Basic) — Corrected in Phase 2.2B
+- **Free resource type:** CPU Basic hardware (2 vCPU, 16 GB RAM, 50 GB ephemeral disk) is listed as `$0/hr`, **but** hardware price must be distinguished from account eligibility.
+- **Eligibility & Zero-spend protection:** **ZERO-SPEND NOT GUARANTEED** — Creating/running personal **Gradio** or **Docker** Spaces requires a **PRO** subscription (paid) under current Hugging Face policy; **Static** Spaces cannot execute a custom FastAPI inference backend. Note: exact live policy verification against `https://huggingface.co/pricing` and `https://huggingface.co/docs/hub/billing` is blocked in this offline sandbox (`UNKNOWN` whether any legacy/exempt personal free path remains).
+- **Caveats:** Sleeps after 48h of inactivity; WebSocket stability and continuous webcam inference ToS compatibility are unverified.
+- **Official sources:** `https://huggingface.co/docs/hub/spaces-overview`, `https://huggingface.co/docs/hub/spaces-gpus`, `https://huggingface.co/pricing`, `https://huggingface.co/docs/hub/billing`.
 
 ### D. Google Cloud Always Free (`e2-micro`)
 - **Free resource type:** Always Free VM (shared vCPU, 1 GB RAM, 1 GB/month egress).
@@ -66,7 +66,7 @@
 |---|---|---|---|---|---|---|---|---|---|
 | **Oracle Cloud Always Free (A1)** | Always Free VM | Up to 4 OCPU / 24 GB (ARM64) | None | Yes | None (while running) | Ongoing (idle reclamation after 7 days) | No (card verification / PAYG risk) | ARM64 wheels need test | `ZERO-SPEND NOT GUARANTEED` |
 | **Modal Starter** | Monthly credit ($30/mo) | Configurable CPU | Optional paid GPU | Yes | Yes (scale-to-zero) | Ongoing credit policy | No (unverified hard cap) | Existing foundation ready | `ZERO-SPEND NOT GUARANTEED` |
-| **Hugging Face Spaces (CPU Basic)** | Free CPU container | 2 vCPU / 16 GB RAM | None on free tier | Needs live test | Sleeps after 48h idle | Ongoing free tier | Yes (no card on free tier) | Docker / x86_64 compatible | `PROMISING — NEEDS PHYSICAL TEST` |
+| **Hugging Face Spaces (CPU Basic)** | Free hardware price, **PRO** required for personal Gradio/Docker | 2 vCPU / 16 GB RAM | None on free tier | Needs live test | Sleeps after 48h idle | Subject to plan eligibility | No (PRO required for personal Docker/Gradio; Static cannot run FastAPI) | Static incompatible; Docker gated by PRO | `ZERO-SPEND NOT GUARANTEED` |
 | **Google Cloud Free (`e2-micro`)** | Always Free VM | Shared vCPU / 1 GB RAM | None | Yes | None | Ongoing | No (billing account required) | Insufficient RAM | `INCOMPATIBLE` |
 
 ---
@@ -76,7 +76,7 @@
 **Recommendation: Option C — Keep local inference for now and use cloud hosting only for dashboard/API services.**
 
 - Preserve **Vercel** as the planned frontend, **Supabase** as the planned database/auth/storage layer, **Render** as a fallback during migration, and **Modal** (`deployment/modal/`) as an optional deployment adapter.
-- If a zero-cost cloud CPU inference pilot is desired later, **Hugging Face Spaces (CPU Basic)** is the safest candidate to physically test first because it has 2 vCPU / 16 GB RAM with no card/overage risk on the free tier.
+- **Defer cloud inference pilot:** After the Phase 2.2B Hugging Face eligibility correction, **no evaluated provider currently qualifies as demonstrably zero-spend safe** for a personal account running a custom FastAPI + YOLOv8-Pose inference backend. Do not weaken the zero-budget requirement.
 
 ---
 
