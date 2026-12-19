@@ -161,6 +161,24 @@ def webcam_status() -> Dict[str, Any]:
         }
 
 
+def compute_latency_percentiles(samples_ms: list[float]) -> Dict[str, Any]:
+    """Compute p50/p95 latency from monotonic durations.
+
+    Returns INSUFFICIENT_SAMPLE_SIZE when fewer than 2 samples exist.
+    """
+    if len(samples_ms) < 2:
+        return {
+            "sample_count": len(samples_ms),
+            "p50_ms": "INSUFFICIENT_SAMPLE_SIZE",
+            "p95_ms": "INSUFFICIENT_SAMPLE_SIZE",
+        }
+    s = sorted(samples_ms)
+    n = len(s)
+    p50 = s[n // 2]
+    p95 = s[min(n - 1, int(0.95 * (n - 1)))]
+    return {"sample_count": n, "p50_ms": round(p50, 2), "p95_ms": round(p95, 2)}
+
+
 class WebcamFrameIn(BaseModel):
     frame_b64: str
     audio_score: float = 0.0
