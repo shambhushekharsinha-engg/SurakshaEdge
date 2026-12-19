@@ -21,6 +21,7 @@ from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from .cors_config import parse_cors_allowed_origins
 from .middleware import RateLimitMiddleware, RequestLoggingMiddleware, SecurityHeadersMiddleware
 from .schemas import EventPacketIn, FeedbackIn, InspectUrlIn, SimulateIn
 from .security import check_replay, require_token
@@ -97,9 +98,10 @@ app.add_middleware(RateLimitMiddleware, rate_per_min=60, burst=10)
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=parse_cors_allowed_origins(allow_credentials=True),
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Suraksha-Token"],
 )
 
 # Serve dashboard static files
@@ -123,6 +125,10 @@ if dashboard_dir.exists():
 
 @app.websocket("/ws/alerts")
 async def ws_alerts(websocket: WebSocket):
+    from api.auth_guard import verify_websocket_token
+
+    if await verify_websocket_token(websocket) is None:
+        return
     await websocket.accept()
     _ws_clients.append(websocket)
     logger.info("WS client connected. Total: %d", len(_ws_clients))
@@ -162,6 +168,11 @@ async def ws_stream_status(websocket: WebSocket):
               uptime_s, memory_mb, ws_client_count}
     """
     import psutil as _psutil
+
+    from api.auth_guard import verify_websocket_token
+
+    if await verify_websocket_token(websocket) is None:
+        return
     await websocket.accept()
     logger.info("Stream-status WS client connected")
     _proc = _psutil.Process()
@@ -625,6 +636,10 @@ async def update_camera_status(
 
 
 from api.mission_control import router as mission_control_router  # noqa: E402
+from api.video_upload import router as video_upload_router  # noqa: E402
+from api.webcam import router as webcam_router  # noqa: E402
 
 app.include_router(mission_control_router)
+app.include_router(webcam_router)
+app.include_router(video_upload_router)
 

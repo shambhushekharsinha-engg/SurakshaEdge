@@ -219,8 +219,8 @@ def test_10k_frame_field_soak(tmp_path: pathlib.Path):
     privacy_ok = len(new_video_files) == 0
     passed = leak_ok and latency_ok and privacy_ok
 
-    # ----- write report ----------------------------------------------------
-    results_dir = pathlib.Path(__file__).parents[2] / "results"
+    # ----- write report to isolated tmp_path (preserve tracked results/) ---
+    results_dir = tmp_path / "results"
     results_dir.mkdir(parents=True, exist_ok=True)
     report_path = results_dir / "field_soak_report.json"
 

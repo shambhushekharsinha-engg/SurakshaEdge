@@ -48,6 +48,11 @@ class PoseEstimator:
         self._model_path = model_path
         self._load_model()
 
+    @property
+    def is_available(self) -> bool:
+        """Return True when the underlying pose model loaded successfully."""
+        return self._model is not None
+
     def _load_model(self):
         try:
             from ultralytics import YOLO

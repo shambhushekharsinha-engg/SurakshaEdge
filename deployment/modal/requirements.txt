@@ -1,0 +1,18 @@
+# SurakshaEdge Modal Cloud Inference Requirements (Phase 2.1)
+# Kept separate from root requirements.txt so local/Render API builds remain lightweight.
+
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.29,<1.0
+websockets>=12,<16
+pydantic>=2.6,<3.0
+cryptography>=42
+pyyaml>=6.0
+onnxruntime>=1.17
+numpy>=1.26,<3.0
+scipy>=1.12
+soundfile>=0.12
+aiofiles>=23.0
+psutil>=5.9
+opencv-python-headless>=4.9
+ultralytics>=8.2
+modal>=0.70
