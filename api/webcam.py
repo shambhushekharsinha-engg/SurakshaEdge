@@ -152,13 +152,18 @@ def _extract_k_score(k_res: Any) -> float:
 def webcam_status() -> Dict[str, Any]:
     """Report real webcam stream state and last measured processing statistics."""
     with _stream_lock:
+        lats = list(_latencies_ms)
+        avg_lat = round(sum(lats) / len(lats), 2) if lats else 0.0
         return {
             "active": _active_stream_camera is not None,
             "active_camera_index": _active_stream_camera,
             "privacy_mode": "VOLATILE_RAM_ONLY",
             "raw_footage_persisted": False,
+            "avg_latency_ms": avg_lat,
+            "p50_latency_ms": _last_frame_stats.get("p50_latency_ms", 0.0),
+            "p95_latency_ms": _last_frame_stats.get("p95_latency_ms", 0.0),
             "stats": dict(_last_frame_stats),
-            "latency_percentiles": compute_latency_percentiles(list(_latencies_ms)),
+            "latency_percentiles": compute_latency_percentiles(lats),
         }
 
 
