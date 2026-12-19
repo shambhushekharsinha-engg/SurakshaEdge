@@ -622,3 +622,13 @@ async def update_camera_status(
             await _broadcast({"type": "camera_status", "camera_id": camera_id, "status": cam["status"]})
             return {"status": "ok", "camera_id": camera_id}
     raise HTTPException(status_code=404, detail=f"Camera '{camera_id}' not found")
+
+
+from api.mission_control import router as mission_control_router  # noqa: E402
+from api.video_upload import router as video_upload_router  # noqa: E402
+from api.webcam import router as webcam_router  # noqa: E402
+
+app.include_router(mission_control_router)
+app.include_router(webcam_router)
+app.include_router(video_upload_router)
+

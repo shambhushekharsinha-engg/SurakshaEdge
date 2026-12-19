@@ -1,0 +1,12 @@
+{
+  "phase": "0.10",
+  "report_type": "candidate_inventory",
+  "direct_urls_supplied": 37,
+  "distinct_direct_video_pages_verified": 0,
+  "accessible_count": 0,
+  "not_checked_count": 37,
+  "approved_for_evaluation": 0,
+  "demo_only_not_validated": 0,
+  "pending_review": 37,
+  "notes": "37 direct URLs supplied (35 Pexels, 1 YouTube, 1 Wikimedia Commons). Live network inspection is unavailable in this sandboxed environment; all 37 remain PENDING_REVIEW / not_checked."
+}

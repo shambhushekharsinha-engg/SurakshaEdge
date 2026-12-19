@@ -1,0 +1,9 @@
+{
+  "phase": "0.10",
+  "report_type": "source_audit",
+  "platforms": {
+    "pexels": {"supplied_direct_urls": 35, "verified_accessible": 0, "not_checked": 35},
+    "youtube": {"supplied_direct_urls": 1, "verified_accessible": 0, "not_checked": 1, "note": "Creator copyright; requires explicit permission."},
+    "wikimedia_commons": {"supplied_direct_urls": 1, "verified_accessible": 0, "not_checked": 1}
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "phase": "0.10",
+  "report_type": "category_coverage",
+  "total_target": 100,
+  "total_candidates_supplied": 37,
+  "total_approved_eval": 0,
+  "total_shortage": 100,
+  "categories": {
+    "falls_collapse": {"target": 18, "candidates_supplied": 4, "approved_eval": 0, "shortage": 18},
+    "safe_staged_distress": {"target": 12, "candidates_supplied": 0, "approved_eval": 0, "shortage": 12},
+    "sports_exercise": {"target": 12, "candidates_supplied": 4, "approved_eval": 0, "shortage": 12},
+    "dancing_celebrations": {"target": 10, "candidates_supplied": 8, "approved_eval": 0, "shortage": 10},
+    "crowd_shouting_cheering": {"target": 12, "candidates_supplied": 8, "approved_eval": 0, "shortage": 12},
+    "normal_walking_interaction": {"target": 16, "candidates_supplied": 8, "approved_eval": 0, "shortage": 16},
+    "environmental_challenges": {"target": 20, "candidates_supplied": 5, "approved_eval": 0, "shortage": 20}
+  }
+}
