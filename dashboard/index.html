@@ -1528,6 +1528,66 @@
     .bench-table tr:last-child td { border-bottom: none; }
     .bpass { color: #22c55e; font-weight: 700; font-size: .72rem; }
 
+    /* ===== PHASE 2.4 DESKTOP & MOBILE UI POLISH ===== */
+    /* Match Leaflet attribution bar to dark theme and avoid collision */
+    .leaflet-control-attribution {
+      background: rgba(11, 17, 32, 0.82) !important;
+      color: var(--subtle) !important;
+      font-size: 10px !important;
+      padding: 2px 6px !important;
+      border-top-left-radius: 6px;
+      backdrop-filter: blur(4px);
+    }
+    .leaflet-control-attribution a {
+      color: var(--accent) !important;
+    }
+
+    /* Improve empty-state contrast in Alert Feed */
+    #alert-feed, .empty-feed, .feed-empty {
+      color: var(--text) !important;
+    }
+
+    /* Comfortable touch targets on header icon controls */
+    header button, #header button {
+      min-height: 32px;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    /* Smoother desktop header spacing */
+    @media (min-width: 1025px) {
+      header {
+        gap: 6px;
+        padding: 6px 14px;
+      }
+      #sidebar {
+        padding-bottom: 20px;
+      }
+    }
+
+    /* Fix mobile map void and tighten header height */
+    @media (max-width: 768px) {
+      html, body {
+        height: 100dvh;
+      }
+      #main, main {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: auto !important;
+      }
+      #map {
+        height: 100% !important;
+        min-height: 0 !important;
+        flex: 1 1 auto !important;
+      }
+      header {
+        padding: 6px 8px !important;
+        gap: 4px !important;
+      }
+      header button, #header button {
+        min-width: 34px;
+        min-height: 34px;
+      }
+    }
   </style>
 </head>
 <body class="tab-map">
