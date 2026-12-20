@@ -1,0 +1,19 @@
+# SurakshaEdge — Sanitized FastAPI systemd Service Template (Phase 2.6A)
+# Copy to /etc/systemd/system/surakshaedge-api.service on EC2 manually.
+# Do NOT enable or start automatically without reviewing /etc/surakshaedge/env.
+
+[Unit]
+Description=SurakshaEdge FastAPI Backend (Loopback Only)
+After=network.target
+
+[Service]
+Type=simple
+User=ec2-user
+WorkingDirectory=/opt/surakshaedge
+EnvironmentFile=/etc/surakshaedge/env
+ExecStart=/opt/surakshaedge/.venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
