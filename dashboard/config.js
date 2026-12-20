@@ -1,24 +1,27 @@
 /**
- * SurakshaEdge Runtime Frontend Configuration (Phase 2.3A)
+ * SurakshaEdge Runtime Frontend Configuration (Phase 2.3A / 2.4B)
  *
  * No secrets or service-role keys may ever be placed here.
- * Production Vercel builds may override window.__SURAKSHA_CONFIG__ before
- * this script loads, or leave values blank to use same-origin local defaults.
+ * Production Vercel builds may inject window.__SURAKSHA_CONFIG__ before
+ * this script loads. Local development defaults to same-origin.
+ * On deployed HTTPS origins without API_BASE_URL/WS_URL, reports
+ * CONNECTION_STATE = "BACKEND_NOT_CONFIGURED" (never falls back to localhost).
  */
 (function (global) {
   "use strict";
 
   const injected = global.__SURAKSHA_CONFIG__ || {};
-  const isLocal =
-    global.location &&
-    (global.location.hostname === "localhost" ||
-      global.location.hostname === "127.0.0.1");
+  const loc = global.location || {};
+  const hostname = String(loc.hostname || "");
+  const pageProtocol = String(loc.protocol || "http:");
+  const isLocal = hostname === "localhost" || hostname === "127.0.0.1";
+  const isHttpsPage = pageProtocol === "https:";
 
-  const defaultApiBase = isLocal ? global.location.origin : "";
-  const defaultWsUrl = isLocal
-    ? (global.location.protocol === "https:" ? "wss://" : "ws://") +
-      global.location.host
-    : "";
+  const defaultApiBase = isLocal && loc.origin ? loc.origin : "";
+  const defaultWsUrl =
+    isLocal && loc.host
+      ? (isHttpsPage ? "wss://" : "ws://") + loc.host
+      : "";
 
   const apiBaseUrl = String(injected.API_BASE_URL || defaultApiBase).replace(
     /\/+$/,
@@ -33,7 +36,7 @@
     try {
       const parsed = new URL(value);
       if (!allowedProtocols.includes(parsed.protocol)) {
-        return { ok: false, reason: `invalid_protocol:${parsed.protocol}` };
+        return { ok: false, reason: "invalid_protocol:" + parsed.protocol };
       }
       return { ok: true, reason: null };
     } catch (_err) {
@@ -41,8 +44,8 @@
     }
   }
 
-  const allowedHttp = isLocal ? ["http:", "https:"] : ["https:"];
-  const allowedWs = isLocal ? ["ws:", "wss:"] : ["wss:"];
+  const allowedHttp = isHttpsPage ? ["https:"] : ["http:", "https:"];
+  const allowedWs = isHttpsPage ? ["wss:"] : ["ws:", "wss:"];
 
   const validation = {
     API_BASE_URL: validateUrl(apiBaseUrl, allowedHttp),
@@ -52,12 +55,40 @@
       : { ok: true, reason: "optional_unset" },
   };
 
+  let connectionState = "CONFIGURED";
+  if (!apiBaseUrl || !wsUrl) {
+    connectionState = "BACKEND_NOT_CONFIGURED";
+  } else if (!validation.API_BASE_URL.ok || !validation.WS_URL.ok) {
+    connectionState = "INVALID_CONFIG";
+  } else if (isLocal && !injected.API_BASE_URL) {
+    connectionState = "LOCAL_DEFAULT";
+  }
+
+  function resolveApiUrl(path) {
+    const cleanPath = String(path || "").startsWith("/")
+      ? String(path)
+      : "/" + String(path || "");
+    if (!apiBaseUrl || !validation.API_BASE_URL.ok) return null;
+    return apiBaseUrl + cleanPath;
+  }
+
+  function resolveWsUrl(path) {
+    const cleanPath = String(path || "").startsWith("/")
+      ? String(path)
+      : "/" + String(path || "");
+    if (!wsUrl || !validation.WS_URL.ok) return null;
+    return wsUrl + cleanPath;
+  }
+
   global.SURAKSHA_CONFIG = Object.freeze({
     API_BASE_URL: apiBaseUrl,
     WS_URL: wsUrl,
     SUPABASE_URL: supabaseUrl,
     SUPABASE_ANON_KEY: supabaseAnonKey,
     IS_LOCAL: Boolean(isLocal),
+    CONNECTION_STATE: connectionState,
     VALIDATION: validation,
+    resolveApiUrl: resolveApiUrl,
+    resolveWsUrl: resolveWsUrl,
   });
 })(typeof window !== "undefined" ? window : globalThis);
