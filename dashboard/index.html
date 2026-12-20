@@ -1573,11 +1573,28 @@
         flex: 1 1 auto !important;
         min-height: 0 !important;
         height: auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+      }
+      #map-wrap {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: 100% !important;
       }
       #map {
         height: 100% !important;
         min-height: 0 !important;
         flex: 1 1 auto !important;
+      }
+      .leaflet-control-attribution {
+        font-size: 9px !important;
+        max-width: 65vw;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #map-layer-badge, .map-layer-badge {
+        bottom: 26px !important;
       }
       header {
         padding: 6px 8px !important;
