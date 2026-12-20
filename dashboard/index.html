@@ -22,6 +22,16 @@
   <meta name="twitter:title" content="SurakshaEdge — Edge AI Safety Sentinel" />
 
   <script src="/config.js"></script>
+  <script>
+    function apiFetch(path, opts) {
+      const cfg = window.SURAKSHA_CONFIG;
+      const url = cfg && cfg.resolveApiUrl ? cfg.resolveApiUrl(path) : path;
+      if (!url) {
+        return Promise.reject(new Error((cfg && cfg.CONNECTION_STATE) || 'BACKEND_NOT_CONFIGURED'));
+      }
+      return fetch(url, opts);
+    }
+  </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <style>
@@ -2945,7 +2955,7 @@ async function runUrlInspect() {
   btn.textContent = 'Running…';
   resEl.innerHTML = '⏳ Downloading &amp; analyzing frames with YOLOv8-Pose + Audio…';
   try {
-    const r = await fetch('/inspect-url', {
+    const r = await apiFetch('/inspect-url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url, max_frames: 300 }),
@@ -3454,7 +3464,7 @@ function placeAlertMarker(evt) {
    LOAD CAMERAS
    ================================================================ */
 function loadCameras() {
-  fetch('/cameras')
+  apiFetch('/cameras')
     .then(r => r.json())
     .then(cams => {
       cams.forEach(cam => {
@@ -3499,7 +3509,7 @@ function loadCameras() {
    LOAD ZONE POLYGONS
    ================================================================ */
 function loadZones() {
-  fetch('/zones')
+  apiFetch('/zones')
     .then(r => r.json())
     .then(data => {
       data.zones.forEach(z => {
@@ -3775,7 +3785,7 @@ function sendFeedback(eventId, verdict) {
   const id = eventId || detailEvent?.event_id;
   if (verdict === 'ack') { closeDetail(); return; }
   if (!id) { closeDetail(); return; }
-  fetch(`/events/${id}/feedback`, {
+  apiFetch(`/events/${id}/feedback`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -3803,7 +3813,7 @@ function exportEvent() {
 function triggerSimulate(scenario, camOverride) {
   _ensureAudioCtx();
   const cam = camOverride || Object.keys(cameraMarkers)[0] || 'gate-1';
-  fetch('/simulate', {
+  apiFetch('/simulate', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -3902,8 +3912,12 @@ setInterval(() => {
 }, 1000);
 
 function connectWS() {
-  const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const url = `${wsProto}//${location.host}/ws/alerts`;
+  const cfg = window.SURAKSHA_CONFIG;
+  const url = cfg && cfg.resolveWsUrl ? cfg.resolveWsUrl('/ws/alerts') : null;
+  if (!url) {
+    setWSStatus(false);
+    return;
+  }
   try { ws = new WebSocket(url); } catch(e) { scheduleReconnect(); return; }
 
   ws.onopen = () => {
@@ -3959,7 +3973,7 @@ function setWSStatus(ok) {
 /* ================================================================
    LOAD RECENT EVENTS & HEALTH
    ================================================================ */
-fetch('/events')
+apiFetch('/events')
   .then(r => r.json())
   .then(evts => {
     evts.slice(0, 20)
@@ -3969,7 +3983,7 @@ fetch('/events')
   })
   .catch(() => {});
 
-fetch('/health')
+apiFetch('/health')
   .then(r => r.json())
   .then(h => {
     // Simulation disclosure banner
@@ -4194,7 +4208,7 @@ if (currentTileKey !== 'dark') {
 
   async function checkHealth() {
     try {
-      const r = await fetch('/health', { signal: AbortSignal.timeout(5000) });
+      const r = await apiFetch('/health', { signal: AbortSignal.timeout(5000) });
       if (r.ok) {
         const d = await r.json();
         dot.style.background  = '#22c55e';
@@ -4492,7 +4506,7 @@ async function startWebcam() {
         canvas.height = video.videoHeight || 480;
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const frame_b64 = canvas.toDataURL('image/jpeg', 0.7);
-        const res = await fetch('/api/webcam/analyze-frame', {
+        const res = await apiFetch('/api/webcam/analyze-frame', {
           method: 'POST',
           headers,
           body: JSON.stringify({ frame_b64, audio_score: 0.0, camera_id: 'browser-webcam-0' }),
@@ -4570,9 +4584,9 @@ function stopWebcam() {
 async function openMissionControlModal() {
   document.getElementById('mc-modal').style.display = 'flex';
   const [r1, r2, r3] = await Promise.all([
-    fetch('/api/mission-control/readiness').then(r => r.json()).catch(e => ({error: e.message})),
-    fetch('/api/mission-control/storage-audit').then(r => r.json()).catch(e => ({error: e.message})),
-    fetch('/api/mission-control/incidents').then(r => r.json()).catch(e => ({error: e.message})),
+    apiFetch('/api/mission-control/readiness').then(r => r.json()).catch(e => ({error: e.message})),
+    apiFetch('/api/mission-control/storage-audit').then(r => r.json()).catch(e => ({error: e.message})),
+    apiFetch('/api/mission-control/incidents').then(r => r.json()).catch(e => ({error: e.message})),
   ]);
   document.getElementById('mc-readiness').textContent = JSON.stringify(r1, null, 2);
   document.getElementById('mc-storage').textContent = JSON.stringify(r2, null, 2);
@@ -4585,13 +4599,13 @@ async function runMcUpload() {
   const fd = new FormData();
   fd.append('file', inp.files[0]);
   out.textContent = 'Inspecting...';
-  const res = await fetch('/api/video/inspect-upload', {method: 'POST', body: fd});
+  const res = await apiFetch('/api/video/inspect-upload', {method: 'POST', body: fd});
   out.textContent = JSON.stringify(await res.json(), null, 2);
 }
 async function runMcUrlCheck() {
   const url = document.getElementById('mc-url-in').value.trim();
   const out = document.getElementById('mc-url-out');
-  const res = await fetch('/api/video/validate-url', {
+  const res = await apiFetch('/api/video/validate-url', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({url})
