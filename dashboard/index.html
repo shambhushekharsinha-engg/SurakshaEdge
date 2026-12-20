@@ -31,8 +31,8 @@
       }
       const nextOpts = Object.assign({}, opts || {});
       const headers = new Headers(nextOpts.headers || {});
-      // Bypass ngrok Free browser interstitial for API requests only (not auth).
-      if (url.includes('ngrok')) {
+      // Bypass ngrok Free browser interstitial only for validated ngrok dev domains.
+      if (cfg && cfg.isValidNgrokDevUrl && cfg.isValidNgrokDevUrl(url)) {
         headers.set('ngrok-skip-browser-warning', 'true');
       }
       nextOpts.headers = headers;

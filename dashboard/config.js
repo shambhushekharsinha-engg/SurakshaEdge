@@ -64,6 +64,23 @@
     connectionState = "LOCAL_DEFAULT";
   }
 
+  function isValidNgrokDevUrl(value) {
+    if (!value) return false;
+    try {
+      const parsed = new URL(String(value));
+      if (parsed.protocol !== "https:") return false;
+      const host = parsed.hostname.toLowerCase();
+      return (
+        host === "ngrok-free.app" ||
+        host.endsWith(".ngrok-free.app") ||
+        host === "ngrok-free.dev" ||
+        host.endsWith(".ngrok-free.dev")
+      );
+    } catch (_err) {
+      return false;
+    }
+  }
+
   function resolveApiUrl(path) {
     const cleanPath = String(path || "").startsWith("/")
       ? String(path)
@@ -90,5 +107,6 @@
     VALIDATION: validation,
     resolveApiUrl: resolveApiUrl,
     resolveWsUrl: resolveWsUrl,
+    isValidNgrokDevUrl: isValidNgrokDevUrl,
   });
 })(typeof window !== "undefined" ? window : globalThis);
