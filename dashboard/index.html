@@ -29,7 +29,14 @@
       if (!url) {
         return Promise.reject(new Error((cfg && cfg.CONNECTION_STATE) || 'BACKEND_NOT_CONFIGURED'));
       }
-      return fetch(url, opts);
+      const nextOpts = Object.assign({}, opts || {});
+      const headers = new Headers(nextOpts.headers || {});
+      // Bypass ngrok Free browser interstitial for API requests only (not auth).
+      if (url.includes('ngrok')) {
+        headers.set('ngrok-skip-browser-warning', 'true');
+      }
+      nextOpts.headers = headers;
+      return fetch(url, nextOpts);
     }
   </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />

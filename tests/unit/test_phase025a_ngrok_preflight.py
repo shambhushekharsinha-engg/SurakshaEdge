@@ -21,7 +21,6 @@ def test_no_ngrok_token_in_frontend_files():
     for path in (CONFIG_JS, INDEX_HTML):
         text = path.read_text(encoding="utf-8")
         assert "NGROK_AUTHTOKEN" not in text
-        assert "ngrok-skip-browser-warning" not in text
 
 
 def test_ngrok_example_has_no_hardcoded_authtoken():

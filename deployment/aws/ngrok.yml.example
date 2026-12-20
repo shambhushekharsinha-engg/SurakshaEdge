@@ -1,5 +1,7 @@
-# SurakshaEdge — Sanitized ngrok Agent Example Config (Phase 2.5A)
-# Copy to a private path outside Git on EC2 and supply NGROK_AUTHTOKEN via env var.
+# SurakshaEdge — Sanitized ngrok Agent Example Config (Phase 2.5B)
+# Copy to a private path outside Git on EC2 and supply NGROK_AUTHTOKEN and
+# NGROK_DEV_DOMAIN (your assigned Free development domain from the ngrok
+# dashboard — NOT a reserved/custom static domain) via environment variables.
 # NEVER commit a real authtoken.
 
 version: "3"
@@ -7,6 +9,6 @@ agent:
   authtoken: ${NGROK_AUTHTOKEN}
 endpoints:
   - name: surakshaedge-api
-    url: ${NGROK_STATIC_DOMAIN}
+    url: ${NGROK_DEV_DOMAIN}
     upstream:
       url: http://127.0.0.1:8000
