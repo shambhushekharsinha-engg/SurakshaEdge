@@ -4475,18 +4475,68 @@ if ('serviceWorker' in navigator) {
     <div id="webcam-status" style="margin-top:10px;padding:10px;border-radius:8px;background:#1e293b;font-family:monospace;font-size:13px;">
       Click Start Webcam to begin real-time detection.
     </div>
+    <div id="webcam-mic-status" style="margin-top:8px;padding:6px 10px;border-radius:6px;background:#0f172a;border:1px solid #334155;font-family:monospace;font-size:12px;color:#94a3b8;">
+      Mic: OFF (video-only, volatile RAM)
+    </div>
     <div style="display:flex;gap:10px;margin-top:12px;">
       <button onclick="startWebcam()" style="flex:1;padding:8px 12px;border-radius:6px;border:none;background:#10b981;color:#022c22;font-weight:600;cursor:pointer;">Start Webcam</button>
+      <button id="btn-webcam-mic" onclick="toggleWebcamMic()" style="flex:1;padding:8px 12px;border-radius:6px;border:1px solid #06b6d4;background:rgba(6,182,212,0.12);color:#67e8f9;font-weight:600;cursor:pointer;">Enable Mic</button>
       <button onclick="stopWebcam()" style="flex:1;padding:8px 12px;border-radius:6px;border:1px solid #475569;background:transparent;color:#cbd5e1;cursor:pointer;">Stop</button>
     </div>
   </div>
 </div>
 <script>
 let _webcamStream = null, _webcamTimer = null, _webcamInFlight = false;
+let _micStream = null, _micCtx = null, _micTimer = null;
+async function toggleWebcamMic() {
+  const btn = document.getElementById('btn-webcam-mic');
+  const st = document.getElementById('webcam-mic-status');
+  const truthAudio = document.getElementById('p28-audio-state');
+  if (_micStream) {
+    stopWebcamMic();
+    return;
+  }
+  try {
+    _micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    _micCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = _micCtx.createMediaStreamSource(_micStream);
+    const analyser = _micCtx.createAnalyser();
+    analyser.fftSize = 256;
+    src.connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    if (btn) btn.textContent = 'Stop Mic';
+    if (truthAudio) truthAudio.textContent = 'WEBCAM AUDIO: MIC ON (client-side RMS only)';
+    _micTimer = setInterval(() => {
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const v = (buf[i] - 128) / 128;
+        sum += v * v;
+      }
+      const pct = Math.min(100, Math.round(Math.sqrt(sum / buf.length) * 300));
+      if (st) st.textContent = `Mic: ON · Level: ${pct}% (volatile RAM · client-side RMS, not ONNX scream inference)`;
+    }, 150);
+  } catch (err) {
+    if (st) st.textContent = `Mic denied/unavailable: ${err.message || err}`;
+    stopWebcamMic();
+  }
+}
+function stopWebcamMic() {
+  if (_micTimer) { clearInterval(_micTimer); _micTimer = null; }
+  if (_micStream) { _micStream.getTracks().forEach(t => t.stop()); _micStream = null; }
+  if (_micCtx) { _micCtx.close().catch(() => {}); _micCtx = null; }
+  const btn = document.getElementById('btn-webcam-mic');
+  const st = document.getElementById('webcam-mic-status');
+  const truthAudio = document.getElementById('p28-audio-state');
+  if (btn) btn.textContent = 'Enable Mic';
+  if (st) st.textContent = 'Mic: OFF (video-only, volatile RAM)';
+  if (truthAudio) truthAudio.textContent = 'WEBCAM AUDIO: VIDEO-ONLY (audio_available: false)';
+}
 function openWebcamModal() {
   document.getElementById('webcam-modal').style.display = 'flex';
 }
 function closeWebcamModal() {
+  stopWebcamMic();
   stopWebcam();
   document.getElementById('webcam-modal').style.display = 'none';
 }
