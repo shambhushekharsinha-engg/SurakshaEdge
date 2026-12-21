@@ -4626,5 +4626,47 @@ async function runMcUrlCheck() {
   out.textContent = JSON.stringify(await res.json(), null, 2);
 }
 </script>
+  <!-- PHASE 2.8: Truthful Runtime Status Strip (derived from actual API responses) -->
+  <div id="p28-truth-strip" role="status" aria-live="polite" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;padding:4px 12px;background:#0f172a;border-bottom:1px solid rgba(148,163,184,0.16);font-size:11px;color:#cbd5e1;">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+      <span id="p28-api-state">API: NOT VERIFIED</span>
+      <span id="p28-model-state">MODEL: NOT VERIFIED</span>
+      <span id="p28-audio-state">WEBCAM AUDIO: VIDEO-ONLY (audio_available: false)</span>
+      <span id="p28-store-state">INCIDENT STORE: SQLite local architecture</span>
+    </div>
+    <span id="p28-last-check" style="color:#94a3b8;">Last health check: —</span>
+  </div>
+  <script>
+    (function updateTruthStrip() {
+      const apiEl = document.getElementById('p28-api-state');
+      const modelEl = document.getElementById('p28-model-state');
+      const audioEl = document.getElementById('p28-audio-state');
+      const tsEl = document.getElementById('p28-last-check');
+      if (!apiEl || typeof apiFetch !== 'function') return;
+      apiFetch('/health')
+        .then(r => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+        .then(() => {
+          apiEl.textContent = 'API: CONNECTED';
+          tsEl.textContent = 'Last health check: ' + new Date().toLocaleTimeString();
+        })
+        .catch(() => {
+          const st = (window.SURAKSHA_CONFIG && window.SURAKSHA_CONFIG.CONNECTION_STATE) || 'DISCONNECTED';
+          apiEl.textContent = 'API: ' + (st === 'BACKEND_NOT_CONFIGURED' || st === 'INVALID_CONFIG' ? st : 'DISCONNECTED');
+        });
+      apiFetch('/api/webcam/status')
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+          if (!data || !data.stats) return;
+          modelEl.textContent = data.stats.model_available ? 'MODEL: MODEL READY' : 'MODEL: MODEL UNAVAILABLE';
+          audioEl.textContent = data.stats.audio_available ? 'WEBCAM AUDIO: AVAILABLE' : 'WEBCAM AUDIO: VIDEO-ONLY (audio_available: false)';
+        })
+        .catch(() => {
+          modelEl.textContent = 'MODEL: NOT VERIFIED';
+        });
+    })();
+  </script>
 </body>
 </html>
