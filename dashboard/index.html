@@ -4723,7 +4723,54 @@ async function runMcUrlCheck() {
     })();
   </script>
   <!-- PHASE 2.14: Role Mode Switcher (User vs Officer) + Full Map Fit + Alert Opt-In -->
-  <div id="p214-mode-bar" style="position:fixed;bottom:34px;left:12px;z-index:1100;display:flex;align-items:center;gap:6px;padding:4px 8px;background:rgba(15,23,42,0.92);border:1px solid rgba(148,163,184,0.22);border-radius:999px;backdrop-filter:blur(8px);box-shadow:0 4px 16px rgba(0,0,0,0.4);font-size:11px;color:#e2e8f0;">
+  <style>
+    /* Real User Mode vs Officer Mode visibility */
+    body[data-ui-mode="user"] #btn-mc,
+    body[data-ui-mode="user"] #btn-inspect,
+    body[data-ui-mode="user"] #btn-bench,
+    body[data-ui-mode="user"] #btn-cad,
+    body[data-ui-mode="user"] #demo-controls,
+    body[data-ui-mode="user"] .demo-controls {
+      display: none !important;
+    }
+    /* Keep mode bar cleanly stacked above footer/truth-strip on desktop and mobile */
+    #p214-mode-bar {
+      position: fixed;
+      top: auto;
+      bottom: 72px;
+      left: 12px;
+      z-index: 1100;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      font-size: 11px;
+      color: #e2e8f0;
+      max-width: calc(100vw - 24px);
+    }
+    @media (max-width: 768px) {
+      #p214-mode-bar {
+        position: static;
+        border-radius: 0;
+        border-left: none;
+        border-right: none;
+        justify-content: center;
+        max-width: 100%;
+        width: 100%;
+        box-shadow: none;
+      }
+      #p28-truth-strip {
+        display: none !important;
+      }
+    }
+  </style>
+  <div id="p214-mode-bar">
     <button id="btn-mode-user" type="button" onclick="setSurakshaMode('user')" style="padding:4px 10px;border-radius:999px;border:none;background:#06b6d4;color:#022c22;font-weight:700;cursor:pointer;">User Mode</button>
     <button id="btn-mode-officer" type="button" onclick="setSurakshaMode('officer')" style="padding:4px 10px;border-radius:999px;border:none;background:transparent;color:#94a3b8;font-weight:600;cursor:pointer;">Officer Mode</button>
     <span style="width:1px;height:14px;background:rgba(148,163,184,0.25);"></span>
