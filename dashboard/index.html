@@ -4725,12 +4725,14 @@ async function runMcUrlCheck() {
   <!-- PHASE 2.14: Role Mode Switcher (User vs Officer) + Full Map Fit + Alert Opt-In -->
   <style>
     /* Real User Mode vs Officer Mode visibility */
+    body[data-ui-mode="user"] #demo-panel,
     body[data-ui-mode="user"] #btn-mc,
     body[data-ui-mode="user"] #btn-inspect,
     body[data-ui-mode="user"] #btn-bench,
     body[data-ui-mode="user"] #btn-cad,
     body[data-ui-mode="user"] #demo-controls,
-    body[data-ui-mode="user"] .demo-controls {
+    body[data-ui-mode="user"] .demo-controls,
+    body[data-ui-mode="user"] .fab-alert {
       display: none !important;
     }
     /* Keep mode bar cleanly stacked above footer/truth-strip on desktop and mobile */
@@ -4756,14 +4758,16 @@ async function runMcUrlCheck() {
     }
     @media (max-width: 768px) {
       #p214-mode-bar {
-        position: static;
-        border-radius: 0;
-        border-left: none;
-        border-right: none;
+        position: fixed;
+        bottom: 60px;
+        left: 8px;
+        right: 8px;
+        border-radius: 10px;
         justify-content: center;
-        max-width: 100%;
-        width: 100%;
-        box-shadow: none;
+        max-width: calc(100vw - 16px);
+        width: auto;
+        padding: 4px 6px;
+        gap: 4px;
       }
       #p28-truth-strip {
         display: none !important;
