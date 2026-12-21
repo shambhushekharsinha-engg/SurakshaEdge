@@ -4692,6 +4692,11 @@ async function runMcUrlCheck() {
       const modelEl = document.getElementById('p28-model-state');
       const audioEl = document.getElementById('p28-audio-state');
       const tsEl = document.getElementById('p28-last-check');
+      const docsBadge = document.getElementById('api-status-badge');
+      if (docsBadge && window.SURAKSHA_CONFIG && window.SURAKSHA_CONFIG.resolveApiUrl) {
+        const docsUrl = window.SURAKSHA_CONFIG.resolveApiUrl('/docs');
+        if (docsUrl) docsBadge.href = docsUrl;
+      }
       if (!apiEl || typeof apiFetch !== 'function') return;
       apiFetch('/health')
         .then(r => {
