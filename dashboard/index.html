@@ -4705,6 +4705,10 @@ async function runMcUrlCheck() {
         .catch(() => {
           const st = (window.SURAKSHA_CONFIG && window.SURAKSHA_CONFIG.CONNECTION_STATE) || 'DISCONNECTED';
           apiEl.textContent = 'API: ' + (st === 'BACKEND_NOT_CONFIGURED' || st === 'INVALID_CONFIG' ? st : 'DISCONNECTED');
+          const ab = document.getElementById('stat-audio-badge');
+          if (ab && /loading/i.test(ab.textContent || '')) {
+            ab.textContent = 'Unavailable (backend disconnected)';
+          }
         });
       apiFetch('/api/webcam/status')
         .then(r => (r.ok ? r.json() : null))
