@@ -4722,5 +4722,111 @@ async function runMcUrlCheck() {
         });
     })();
   </script>
+  <!-- PHASE 2.14: Role Mode Switcher (User vs Officer) + Full Map Fit + Alert Opt-In -->
+  <div id="p214-mode-bar" style="position:fixed;bottom:34px;left:12px;z-index:1100;display:flex;align-items:center;gap:6px;padding:4px 8px;background:rgba(15,23,42,0.92);border:1px solid rgba(148,163,184,0.22);border-radius:999px;backdrop-filter:blur(8px);box-shadow:0 4px 16px rgba(0,0,0,0.4);font-size:11px;color:#e2e8f0;">
+    <button id="btn-mode-user" type="button" onclick="setSurakshaMode('user')" style="padding:4px 10px;border-radius:999px;border:none;background:#06b6d4;color:#022c22;font-weight:700;cursor:pointer;">User Mode</button>
+    <button id="btn-mode-officer" type="button" onclick="setSurakshaMode('officer')" style="padding:4px 10px;border-radius:999px;border:none;background:transparent;color:#94a3b8;font-weight:600;cursor:pointer;">Officer Mode</button>
+    <span style="width:1px;height:14px;background:rgba(148,163,184,0.25);"></span>
+    <button type="button" onclick="openUserAlertsModal()" style="padding:4px 8px;border-radius:999px;border:1px solid rgba(6,182,212,0.4);background:rgba(6,182,212,0.12);color:#67e8f9;cursor:pointer;">Alerts (Email / SMS)</button>
+    <button type="button" onclick="if(window.map && window.camMarkers){const g=Object.values(window.camMarkers);if(g.length){window.map.fitBounds(g.map(m=>m.getLatLng()),{padding:[40,40]});}}" style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,0.3);background:transparent;color:#cbd5e1;cursor:pointer;">Fit Map</button>
+  </div>
+
+  <!-- User Alert Preferences Modal (Local-Only Opt-In, DPDP 2023 Notice) -->
+  <div id="user-alerts-modal" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.78);z-index:2100;align-items:center;justify-content:center;padding:16px;">
+    <div style="width:100%;max-width:440px;background:#0f172a;border:1px solid #334155;border-radius:12px;padding:18px;color:#e2e8f0;font-size:13px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong>User Alert Preferences (Email &amp; Mobile)</strong>
+        <button type="button" onclick="closeUserAlertsModal()" style="background:transparent;border:none;color:#94a3b8;font-size:18px;cursor:pointer;">&times;</button>
+      </div>
+      <div style="font-size:11px;color:#fbbf24;background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.3);border-radius:6px;padding:8px;margin-bottom:12px;">
+        Saved locally in your browser only. Live Email/SMS dispatch requires an external backend provider (Amazon SES/SNS or Twilio), not yet connected.
+      </div>
+      <label style="display:block;margin-bottom:8px;">Email address
+        <input id="ua-email" type="email" placeholder="you@example.com" style="width:100%;margin-top:4px;padding:7px 10px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#f8fafc;" />
+      </label>
+      <label style="display:block;margin-bottom:8px;">Mobile number (+91 / E.164)
+        <input id="ua-phone" type="tel" placeholder="+91 9876543210" style="width:100%;margin-top:4px;padding:7px 10px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#f8fafc;" />
+      </label>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin:10px 0;font-size:11px;color:#cbd5e1;">
+        <input id="ua-consent" type="checkbox" style="margin-top:2px;" />
+        <span>I consent to storing my alert contact details locally for safety notifications (DPDP 2023 notice). I can clear/unsubscribe anytime.</span>
+      </label>
+      <div id="ua-msg" style="font-size:11px;color:#67e8f9;min-height:16px;margin-bottom:8px;"></div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" onclick="saveUserAlerts()" style="flex:1;padding:8px;border-radius:6px;border:none;background:#10b981;color:#022c22;font-weight:700;cursor:pointer;">Save Preferences</button>
+        <button type="button" onclick="clearUserAlerts()" style="padding:8px 12px;border-radius:6px;border:1px solid #475569;background:transparent;color:#cbd5e1;cursor:pointer;">Clear / Unsubscribe</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Temp Video Storage & Auto-Deletion Transparency Note -->
+  <script>
+    (function injectTempStorageNotice() {
+      const host = document.getElementById('mc-upload-file');
+      if (!host || document.getElementById('p214-temp-disclosure')) return;
+      const note = document.createElement('div');
+      note.id = 'p214-temp-disclosure';
+      note.style.cssText = 'margin:6px 0;padding:6px 8px;border-radius:6px;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.3);font-size:11px;color:#bae6fd;';
+      note.textContent = 'Privacy: Uploaded videos are written temporarily inside an isolated OS temp directory (INSP-XXXXXXXX), read read-only for analysis, and deleted automatically on every exit path (cleanup_verified). Max 100 MB (.mp4/.mov/.mkv/.avi/.webm).';
+      host.parentNode.insertBefore(note, host);
+    })();
+
+    function setSurakshaMode(mode) {
+      const isOfficer = mode === 'officer';
+      try { localStorage.setItem('suraksha_ui_mode', isOfficer ? 'officer' : 'user'); } catch (_e) {}
+      document.body.dataset.uiMode = isOfficer ? 'officer' : 'user';
+      const u = document.getElementById('btn-mode-user');
+      const o = document.getElementById('btn-mode-officer');
+      if (u && o) {
+        u.style.background = isOfficer ? 'transparent' : '#06b6d4';
+        u.style.color = isOfficer ? '#94a3b8' : '#022c22';
+        o.style.background = isOfficer ? '#06b6d4' : 'transparent';
+        o.style.color = isOfficer ? '#022c22' : '#94a3b8';
+      }
+    }
+    function openUserAlertsModal() {
+      const m = document.getElementById('user-alerts-modal');
+      if (m) m.style.display = 'flex';
+      try {
+        const saved = JSON.parse(localStorage.getItem('suraksha_user_alerts') || '{}');
+        document.getElementById('ua-email').value = saved.email || '';
+        document.getElementById('ua-phone').value = saved.phone || '';
+        document.getElementById('ua-consent').checked = Boolean(saved.consent);
+      } catch (_e) {}
+    }
+    function closeUserAlertsModal() {
+      const m = document.getElementById('user-alerts-modal');
+      if (m) m.style.display = 'none';
+    }
+    function saveUserAlerts() {
+      const email = (document.getElementById('ua-email').value || '').trim();
+      const phone = (document.getElementById('ua-phone').value || '').trim();
+      const consent = document.getElementById('ua-consent').checked;
+      const msg = document.getElementById('ua-msg');
+      if (!consent) {
+        if (msg) msg.textContent = 'Please check the consent box before saving.';
+        return;
+      }
+      try {
+        localStorage.setItem('suraksha_user_alerts', JSON.stringify({ email, phone, consent, savedAt: new Date().toISOString() }));
+        if (msg) msg.textContent = 'Saved locally (external Email/SMS provider not yet connected).';
+      } catch (_e) {
+        if (msg) msg.textContent = 'Could not save to browser storage.';
+      }
+    }
+    function clearUserAlerts() {
+      try { localStorage.removeItem('suraksha_user_alerts'); } catch (_e) {}
+      document.getElementById('ua-email').value = '';
+      document.getElementById('ua-phone').value = '';
+      document.getElementById('ua-consent').checked = false;
+      const msg = document.getElementById('ua-msg');
+      if (msg) msg.textContent = 'Cleared and unsubscribed locally.';
+    }
+    (function initMode() {
+      let saved = 'user';
+      try { saved = localStorage.getItem('suraksha_ui_mode') || 'user'; } catch (_e) {}
+      setSurakshaMode(saved);
+    })();
+  </script>
 </body>
 </html>

@@ -373,7 +373,7 @@ def build_storage_audit() -> Dict[str, Any]:
         "events_db": str(events_db_path),
         "events_db_exists": events_db_path.exists(),
         "events_count": events_count,
-        "temp_dir": str(Path(tempfile.gettempdir()) / "surakshaedge"),
+        "temp_dir": str(Path(tempfile.gettempdir())),
         "model_weights": {
             "yolov8n_pose": {
                 "path": str(yolo_path),
