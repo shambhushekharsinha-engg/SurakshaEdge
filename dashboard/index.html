@@ -2978,12 +2978,34 @@ async function runUrlInspect() {
       resEl.innerHTML = `<span style="color:#f59e0b;">⚠ ${d.detail || 'Inspection unavailable'}</span>`;
     } else {
       const color = d.detected_tier === 'ALERT' ? '#ef4444' : (d.detected_tier === 'ADVISORY' ? '#f59e0b' : '#22c55e');
+      const modeLabel = d.fallback_active ? 'motion_heuristic_fallback (YOLOv8-Pose absent)' : (d.detection_mode || 'unknown');
+      const emittedCount = (d.events_emitted || []).length;
       resEl.innerHTML = `
-        <div><strong>Tier:</strong> <span style="color:${color};font-weight:700;">${d.detected_tier}</span></div>
-        <div><strong>Peak K_t (Vision):</strong> ${d.peak_K_t} &nbsp;|&nbsp; <strong>Peak S_t (Audio):</strong> ${d.peak_S_t}</div>
-        <div><strong>Frames Analyzed:</strong> ${d.frames_analyzed} &nbsp;|&nbsp; <strong>Audio Mode:</strong> ${d.audio_mode}</div>
-        ${d.trigger_s !== null ? `<div><strong>First Trigger:</strong> ${d.trigger_s}s</div>` : ''}
+        <div><strong>Tier:</strong> <span style="color:${color};font-weight:700;">${d.detected_tier}</span> ${d.severity ? `<span style="font-size:11px;color:#cbd5e1;">(${d.severity})</span>` : ''}</div>
+        <div><strong>Peak K_t / Motion:</strong> ${d.peak_K_t} &nbsp;|&nbsp; <strong>Peak S_t (Audio):</strong> ${d.peak_S_t}</div>
+        <div><strong>Frames Analyzed:</strong> ${d.frames_analyzed} &nbsp;|&nbsp; <strong>Mode:</strong> ${modeLabel}</div>
+        <div><strong>Events Emitted:</strong> ${emittedCount} ${d.trigger_s !== null && d.trigger_s !== undefined ? `&nbsp;|&nbsp; <strong>First Trigger:</strong> ${d.trigger_s}s` : ''}</div>
+        ${d.hint ? `<div style="margin-top:6px;font-size:11px;color:#94a3b8;">${d.hint}</div>` : ''}
       `;
+      if (d.detected_tier === 'ALERT' || d.detected_tier === 'ADVISORY') {
+        (d.events_emitted || []).forEach(ev => {
+          if (ev.event_id && typeof addEventCard === 'function') {
+            addEventCard({
+              event_id: ev.event_id,
+              camera_id: 'url-inspect',
+              ts_utc: new Date().toISOString(),
+              tier: ev.tier,
+              severity: ev.severity,
+              source: 'video_url',
+              reason: ev.reason,
+              gps: { lat: 28.4600, lon: 77.4952 },
+              scores: { K_t: d.peak_K_t || 0, S_t: d.peak_S_t || 0, dt_s: 0 },
+              bboxes: [],
+              latency_ms: { pipeline: 0, dispatch: 0 },
+            });
+          }
+        });
+      }
     }
   } catch (err) {
     resEl.innerHTML = `<span style="color:#ef4444;">Error: ${err.message}</span>`;
@@ -3960,7 +3982,6 @@ function connectWS() {
     setWSStatus(false);
     scheduleReconnect();
   };
-  ws.onerror = () => ws.close();
 }
 
 function scheduleReconnect() {
@@ -4462,32 +4483,260 @@ if ('serviceWorker' in navigator) {
     }
   });
 </script>
-<!-- Real-Time Webcam Modal -->
-<div id="webcam-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:9999;align-items:center;justify-content:center;">
-  <div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:20px;max-width:560px;width:92%;color:#e2e8f0;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-      <strong style="font-size:16px;">📷 Real-Time Webcam Sentinel (Volatile RAM)</strong>
+<!-- Real-Time Live Sentinel Modal (Unified Webcam + Video URL + Upload Engine) -->
+<div id="webcam-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.78);z-index:9999;align-items:center;justify-content:center;padding:12px;">
+  <div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:18px;max-width:680px;width:96%;max-height:92vh;overflow-y:auto;color:#e2e8f0;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <div>
+        <strong style="font-size:16px;">🛡 Live Sentinel — Unified Detection Engine</strong>
+        <div style="font-size:11px;color:#94a3b8;">Volatile RAM only · Same alert/advisory pipeline for Webcam, Video URL &amp; Local Upload</div>
+      </div>
       <button onclick="closeWebcamModal()" style="background:none;border:none;color:#94a3b8;font-size:18px;cursor:pointer;">✕</button>
     </div>
-    <img id="webcam-mjpeg" alt="Live Webcam Stream" style="display:none;width:100%;border-radius:8px;background:#020617;max-height:300px;object-fit:contain;" />
-    <video id="webcam-video" autoplay playsinline muted style="width:100%;border-radius:8px;background:#020617;max-height:300px;"></video>
-    <canvas id="webcam-canvas" style="display:none;"></canvas>
-    <div id="webcam-status" style="margin-top:10px;padding:10px;border-radius:8px;background:#1e293b;font-family:monospace;font-size:13px;">
-      Click Start Webcam to begin real-time detection.
+
+    <!-- Source Tabs -->
+    <div style="display:flex;gap:6px;margin-bottom:10px;border-bottom:1px solid #1e293b;padding-bottom:8px;">
+      <button id="ls-tab-webcam" onclick="switchSentinelTab('webcam')" style="flex:1;padding:7px 10px;border-radius:6px;border:1px solid #10b981;background:rgba(16,185,129,0.18);color:#6ee7b7;font-weight:600;font-size:12px;cursor:pointer;">📷 Webcam</button>
+      <button id="ls-tab-url" onclick="switchSentinelTab('url')" style="flex:1;padding:7px 10px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-weight:600;font-size:12px;cursor:pointer;">🔗 Video URL / Stream</button>
+      <button id="ls-tab-upload" onclick="switchSentinelTab('upload')" style="flex:1;padding:7px 10px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-weight:600;font-size:12px;cursor:pointer;">📁 Local File</button>
     </div>
-    <div id="webcam-mic-status" style="margin-top:8px;padding:6px 10px;border-radius:6px;background:#0f172a;border:1px solid #334155;font-family:monospace;font-size:12px;color:#94a3b8;">
-      Mic: OFF (video-only, volatile RAM)
+
+    <!-- Active Advisory / Alert Banner -->
+    <div id="ls-advisory-banner" style="display:none;margin-bottom:10px;padding:9px 12px;border-radius:8px;font-size:12px;font-weight:600;display:none;justify-content:space-between;align-items:center;gap:8px;">
+      <span id="ls-advisory-text"></span>
+      <button onclick="document.getElementById('ls-advisory-banner').style.display='none'" style="background:none;border:none;color:inherit;cursor:pointer;font-size:14px;">✕</button>
     </div>
-    <div style="display:flex;gap:10px;margin-top:12px;">
-      <button onclick="startWebcam()" style="flex:1;padding:8px 12px;border-radius:6px;border:none;background:#10b981;color:#022c22;font-weight:600;cursor:pointer;">Start Webcam</button>
-      <button id="btn-webcam-mic" onclick="toggleWebcamMic()" style="flex:1;padding:8px 12px;border-radius:6px;border:1px solid #06b6d4;background:rgba(6,182,212,0.12);color:#67e8f9;font-weight:600;cursor:pointer;">Enable Mic</button>
-      <button onclick="stopWebcam()" style="flex:1;padding:8px 12px;border-radius:6px;border:1px solid #475569;background:transparent;color:#cbd5e1;cursor:pointer;">Stop</button>
+
+    <!-- Engine Controls Bar (Shared across Webcam / URL / Upload) -->
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#1e293b;border:1px solid #334155;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:11px;">
+      <label style="display:flex;align-items:center;gap:4px;">Sensitivity:
+        <select id="ls-sensitivity" onchange="syncSentinelConfig()" style="background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:4px;padding:2px 6px;font-size:11px;">
+          <option value="low">Low</option>
+          <option value="medium" selected>Medium</option>
+          <option value="high">High</option>
+        </select>
+      </label>
+      <label style="display:flex;align-items:center;gap:4px;">Cooldown(s):
+        <input id="ls-cooldown" type="number" min="1" max="60" value="8" onchange="syncSentinelConfig()" style="width:48px;background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:4px;padding:2px 5px;font-size:11px;" />
+      </label>
+      <label style="display:flex;align-items:center;gap:4px;cursor:pointer;" title="When YOLOv8-Pose weights/ultralytics are unavailable, run OpenCV frame-diff motion heuristic (explicitly labeled as fallback)">
+        <input id="ls-fallback" type="checkbox" checked />
+        <span style="color:#fbbf24;">Motion fallback</span>
+      </label>
+      <button id="ls-debug-toggle" onclick="toggleSentinelDebug()" style="margin-left:auto;padding:3px 8px;border-radius:5px;border:1px solid #475569;background:#0f172a;color:#93c5fd;font-size:11px;cursor:pointer;">🛠 Debug Telemetry</button>
+    </div>
+
+    <!-- PANEL 1: WEBCAM -->
+    <div id="ls-panel-webcam">
+      <img id="webcam-mjpeg" alt="Live Webcam Stream" style="display:none;width:100%;border-radius:8px;background:#020617;max-height:280px;object-fit:contain;" />
+      <video id="webcam-video" autoplay playsinline muted style="width:100%;border-radius:8px;background:#020617;max-height:280px;"></video>
+      <canvas id="webcam-canvas" style="display:none;"></canvas>
+      <div id="webcam-status" style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#1e293b;font-family:monospace;font-size:12px;">
+        Click Start Webcam to begin real-time detection.
+      </div>
+      <div id="webcam-mic-status" style="margin-top:6px;padding:6px 10px;border-radius:6px;background:#0f172a;border:1px solid #334155;font-family:monospace;font-size:11px;color:#94a3b8;">
+        Mic: OFF (video-only, volatile RAM)
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button onclick="startWebcam()" style="flex:1;padding:8px 12px;border-radius:6px;border:none;background:#10b981;color:#022c22;font-weight:600;cursor:pointer;">Start Webcam</button>
+        <button id="btn-webcam-mic" onclick="toggleWebcamMic()" style="flex:1;padding:8px 12px;border-radius:6px;border:1px solid #06b6d4;background:rgba(6,182,212,0.12);color:#67e8f9;font-weight:600;cursor:pointer;">Enable Mic</button>
+        <button onclick="stopWebcam()" style="flex:1;padding:8px 12px;border-radius:6px;border:1px solid #475569;background:transparent;color:#cbd5e1;cursor:pointer;">Stop</button>
+      </div>
+    </div>
+
+    <!-- PANEL 2: VIDEO URL / STREAM -->
+    <div id="ls-panel-url" style="display:none;">
+      <div style="font-size:11px;color:#94a3b8;background:#1e293b;border-left:3px solid #06b6d4;padding:7px 10px;border-radius:4px;margin-bottom:8px;">
+        Supports direct <code>.mp4</code>, <code>.webm</code>, <code>.mov</code>, <code>.m3u8</code> (HLS), and <code>rtsp://</code> streams via server-side fetch (bypasses browser CORS &amp; RTSP limits). YouTube/watch pages require <code>yt-dlp</code> on server — otherwise download and use the <strong>Local File</strong> tab.
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <input id="ls-url-input" type="url" placeholder="https://example.com/clip.mp4  or  rtsp://..." style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid #475569;background:#020617;color:#e2e8f0;font-size:12px;" />
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <button id="ls-url-analyze-btn" onclick="runSentinelUrlAnalyze()" style="flex:1;padding:8px 10px;border-radius:6px;border:none;background:#06b6d4;color:#022c22;font-weight:600;font-size:12px;cursor:pointer;">Analyze URL</button>
+        <button id="ls-url-stream-btn" onclick="startSentinelUrlStream()" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid #38bdf8;background:rgba(56,189,248,0.12);color:#7dd3fc;font-weight:600;font-size:12px;cursor:pointer;">Live Proxy Stream</button>
+        <button onclick="stopSentinelUrlStream()" style="padding:8px 12px;border-radius:6px;border:1px solid #475569;background:transparent;color:#cbd5e1;font-size:12px;cursor:pointer;">Stop</button>
+      </div>
+      <img id="ls-url-mjpeg" alt="Video URL Proxy Stream" style="display:none;width:100%;border-radius:8px;background:#020617;max-height:260px;object-fit:contain;margin-bottom:8px;" />
+      <div id="ls-url-status" style="padding:8px 10px;border-radius:8px;background:#1e293b;font-family:monospace;font-size:12px;min-height:48px;">
+        Paste a direct video or stream URL and choose <strong>Analyze URL</strong> or <strong>Live Proxy Stream</strong>.
+      </div>
+    </div>
+
+    <!-- PANEL 3: LOCAL FILE FALLBACK -->
+    <div id="ls-panel-upload" style="display:none;">
+      <div style="font-size:11px;color:#94a3b8;background:#1e293b;border-left:3px solid #8b5cf6;padding:7px 10px;border-radius:4px;margin-bottom:8px;">
+        Clean fallback for YouTube/watch-page URLs, private LAN clips, or CORS-blocked media. Files are inspected in an auto-deleted temp directory (max 100 MB, <code>.mp4/.mov/.mkv/.avi/.webm</code>).
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+        <input type="file" id="ls-upload-file" accept=".mp4,.mov,.mkv,.avi,.webm" style="flex:1;font-size:12px;color:#cbd5e1;" />
+        <button id="ls-upload-btn" onclick="runSentinelUpload()" style="padding:8px 12px;border-radius:6px;border:none;background:#8b5cf6;color:#fff;font-weight:600;font-size:12px;cursor:pointer;">Inspect &amp; Detect</button>
+      </div>
+      <div id="ls-upload-status" style="padding:8px 10px;border-radius:8px;background:#1e293b;font-family:monospace;font-size:12px;min-height:48px;">
+        Select a local video file and click <strong>Inspect &amp; Detect</strong>.
+      </div>
+    </div>
+
+    <!-- Debug Telemetry Panel (Toggleable) -->
+    <div id="ls-debug-panel" style="display:none;margin-top:10px;padding:10px;border-radius:8px;background:#020617;border:1px solid #334155;font-family:monospace;font-size:11px;color:#cbd5e1;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong style="color:#93c5fd;">DEBUG TELEMETRY</strong>
+        <span id="ls-dbg-mode" style="color:#fbbf24;">mode: idle</span>
+      </div>
+      <div id="ls-dbg-metrics" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px;">
+        <div>FPS in: <strong id="ls-dbg-fps-in">0</strong></div>
+        <div>FPS proc: <strong id="ls-dbg-fps-proc">0</strong></div>
+        <div>Latency: <strong id="ls-dbg-lat">0ms</strong></div>
+        <div>Cooldown: <strong id="ls-dbg-cd">READY</strong></div>
+        <div>Streak: <strong id="ls-dbg-streak">0/2</strong></div>
+        <div>Last TS: <strong id="ls-dbg-ts">—</strong></div>
+      </div>
+      <div id="ls-dbg-thresholds" style="color:#94a3b8;margin-bottom:6px;">Thresholds: —</div>
+      <div id="ls-dbg-detections" style="display:flex;flex-direction:column;gap:3px;"></div>
+      <div id="ls-dbg-error" style="display:none;margin-top:6px;color:#f87171;"></div>
+    </div>
+
+    <!-- Compact Live Advisory / Alert Event Log -->
+    <div style="margin-top:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#94a3b8;margin-bottom:4px;">
+        <strong>LIVE ADVISORY &amp; ALERT LOG</strong>
+        <button onclick="document.getElementById('ls-event-log').innerHTML='<div style=&quot;color:#64748b;&quot;>No events emitted in this session yet.</div>'" style="background:none;border:none;color:#64748b;font-size:10px;cursor:pointer;">Clear</button>
+      </div>
+      <div id="ls-event-log" style="max-height:110px;overflow-y:auto;background:#020617;border:1px solid #1e293b;border-radius:6px;padding:6px 8px;font-family:monospace;font-size:11px;">
+        <div style="color:#64748b;">No events emitted in this session yet.</div>
+      </div>
     </div>
   </div>
 </div>
 <script>
 let _webcamStream = null, _webcamTimer = null, _webcamInFlight = false;
-let _micStream = null, _micCtx = null, _micTimer = null;
+let _micStream = null, _micCtx = null, _micTimer = null, _micRmsScore = 0.0;
+let _lsDebugOpen = false, _lsLogCount = 0;
+
+function _lsAuthHeaders(jsonContent) {
+  const headers = {};
+  if (jsonContent) headers['Content-Type'] = 'application/json';
+  if (window._SURAKSHA_API_TOKEN) {
+    headers['Authorization'] = 'Bearer ' + window._SURAKSHA_API_TOKEN;
+  }
+  return headers;
+}
+
+function switchSentinelTab(tab) {
+  ['webcam', 'url', 'upload'].forEach(t => {
+    const panel = document.getElementById('ls-panel-' + t);
+    const btn = document.getElementById('ls-tab-' + t);
+    if (panel) panel.style.display = (t === tab) ? 'block' : 'none';
+    if (btn) {
+      btn.style.background = (t === tab) ? 'rgba(16,185,129,0.18)' : '#1e293b';
+      btn.style.borderColor = (t === tab) ? '#10b981' : '#334155';
+      btn.style.color = (t === tab) ? '#6ee7b7' : '#cbd5e1';
+    }
+  });
+}
+
+function toggleSentinelDebug() {
+  _lsDebugOpen = !_lsDebugOpen;
+  const panel = document.getElementById('ls-debug-panel');
+  if (panel) panel.style.display = _lsDebugOpen ? 'block' : 'none';
+  if (_lsDebugOpen) {
+    apiFetch('/api/webcam/telemetry', { headers: _lsAuthHeaders(false) })
+      .then(r => r.json())
+      .then(d => {
+        const sources = d.sources || {};
+        const firstKey = Object.keys(sources)[0];
+        if (firstKey) renderSentinelTelemetry(sources[firstKey]);
+      })
+      .catch(() => {});
+  }
+}
+
+async function syncSentinelConfig() {
+  const sensitivity = document.getElementById('ls-sensitivity')?.value || 'medium';
+  const cooldown_s = parseFloat(document.getElementById('ls-cooldown')?.value || '8');
+  try {
+    await apiFetch('/api/webcam/config', {
+      method: 'POST',
+      headers: _lsAuthHeaders(true),
+      body: JSON.stringify({ sensitivity, cooldown_s }),
+    });
+  } catch (e) {
+    console.warn('Failed to sync sentinel config:', e);
+  }
+}
+
+function showSentinelBanner(tier, severity, reason, sourceType, incidentId) {
+  const banner = document.getElementById('ls-advisory-banner');
+  const text = document.getElementById('ls-advisory-text');
+  if (!banner || !text) return;
+  if (tier === 'ALERT') {
+    banner.style.background = 'rgba(239,68,68,0.22)';
+    banner.style.border = '1px solid #ef4444';
+    banner.style.color = '#fecaca';
+  } else {
+    banner.style.background = 'rgba(245,158,11,0.20)';
+    banner.style.border = '1px solid #f59e0b';
+    banner.style.color = '#fde68a';
+  }
+  const incTag = incidentId ? ` · ${incidentId}` : '';
+  text.textContent = `[${tier} · ${severity}] (${sourceType}) ${reason || 'Threshold exceeded'}${incTag}`;
+  banner.style.display = 'flex';
+}
+
+function appendSentinelLog(entry) {
+  const log = document.getElementById('ls-event-log');
+  if (!log) return;
+  if (_lsLogCount === 0) log.innerHTML = '';
+  _lsLogCount++;
+  const color = entry.tier === 'ALERT' ? '#f87171' : '#fbbf24';
+  const row = document.createElement('div');
+  row.style.cssText = 'padding:3px 0;border-bottom:1px solid #1e293b;color:#e2e8f0;';
+  const t = new Date().toLocaleTimeString();
+  row.innerHTML = `<span style="color:#64748b;">[${t}]</span> <strong style="color:${color};">${entry.tier}</strong> <span style="color:#94a3b8;">(${entry.severity || 'MED'} · ${entry.source || 'webcam'})</span> ${entry.reason || ''} ${entry.incident_id ? `<span style="color:#38bdf8;">[${entry.incident_id}]</span>` : ''}`;
+  log.prepend(row);
+  while (log.children.length > 20) log.removeChild(log.lastChild);
+}
+
+function renderSentinelTelemetry(tel, errMsg) {
+  if (!tel) return;
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('ls-dbg-mode', `mode: ${tel.detection_mode || 'unknown'}${tel.fallback_active ? ' (FALLBACK)' : ''}`);
+  set('ls-dbg-fps-in', tel.fps_in ?? 0);
+  set('ls-dbg-fps-proc', tel.fps_processed ?? 0);
+  set('ls-dbg-lat', `${tel.latency_ms ?? 0}ms`);
+  const cd = tel.cooldown || {};
+  set('ls-dbg-cd', cd.active ? `ACTIVE (${cd.remaining_s}s)` : 'READY');
+  const sk = tel.streak || {};
+  const maxS = Math.max(sk.vision || 0, sk.motion || 0, sk.audio || 0);
+  set('ls-dbg-streak', `${maxS}/${sk.required || 2}`);
+  set('ls-dbg-ts', tel.last_inference_utc ? tel.last_inference_utc.split('T')[1].slice(0, 8) + 'Z' : '—');
+  const th = tel.active_thresholds || {};
+  set('ls-dbg-thresholds', `Active [${th.sensitivity || 'medium'}]: K≥${th.k_threshold ?? '—'} (adv ${th.advisory_k_threshold ?? '—'}) · Motion adv≥${th.motion_advisory_threshold ?? '—'} / alert≥${th.motion_alert_threshold ?? '—'} · S≥${th.s_threshold ?? '—'} · cd=${th.cooldown_s ?? '—'}s`);
+  const detEl = document.getElementById('ls-dbg-detections');
+  if (detEl && Array.isArray(tel.top_detections)) {
+    detEl.innerHTML = tel.top_detections.map(d => {
+      const pct = Math.min(100, Math.round((d.score || 0) * 100));
+      const barColor = d.triggered ? '#ef4444' : '#38bdf8';
+      return `<div style="display:flex;align-items:center;gap:6px;">
+        <span style="width:165px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${d.label}</span>
+        <div style="flex:1;height:6px;background:#1e293b;border-radius:3px;overflow:hidden;"><div style="width:${pct}%;height:100%;background:${barColor};"></div></div>
+        <span style="width:82px;text-align:right;">${(d.score || 0).toFixed(2)} / ${d.threshold}</span>
+      </div>`;
+    }).join('');
+  }
+  const errEl = document.getElementById('ls-dbg-error');
+  const msg = errMsg || tel.error;
+  if (errEl) {
+    if (msg) { errEl.style.display = 'block'; errEl.textContent = 'Error: ' + msg; }
+    else { errEl.style.display = 'none'; errEl.textContent = ''; }
+  }
+}
+
+function _pushLiveEventToDashboard(evt) {
+  if (!evt || !evt.event_id || !evt.tier || evt.tier === 'NONE') return;
+  if (typeof addEventCard === 'function') addEventCard(evt, true);
+}
+
 async function toggleWebcamMic() {
   const btn = document.getElementById('btn-webcam-mic');
   const st = document.getElementById('webcam-mic-status');
@@ -4513,8 +4762,10 @@ async function toggleWebcamMic() {
         const v = (buf[i] - 128) / 128;
         sum += v * v;
       }
-      const pct = Math.min(100, Math.round(Math.sqrt(sum / buf.length) * 300));
-      if (st) st.textContent = `Mic: ON · Level: ${pct}% (volatile RAM · client-side RMS, not ONNX scream inference)`;
+      const rms = Math.min(1.0, Math.sqrt(sum / buf.length) * 3.0);
+      _micRmsScore = Number(rms.toFixed(3));
+      const pct = Math.round(rms * 100);
+      if (st) st.textContent = `Mic: ON · Level: ${pct}% (RMS=${_micRmsScore.toFixed(2)} sent to engine · client loudness, not ONNX scream)`;
     }, 150);
   } catch (err) {
     if (st) st.textContent = `Mic denied/unavailable: ${err.message || err}`;
@@ -4525,6 +4776,7 @@ function stopWebcamMic() {
   if (_micTimer) { clearInterval(_micTimer); _micTimer = null; }
   if (_micStream) { _micStream.getTracks().forEach(t => t.stop()); _micStream = null; }
   if (_micCtx) { _micCtx.close().catch(() => {}); _micCtx = null; }
+  _micRmsScore = 0.0;
   const btn = document.getElementById('btn-webcam-mic');
   const st = document.getElementById('webcam-mic-status');
   const truthAudio = document.getElementById('p28-audio-state');
@@ -4532,12 +4784,14 @@ function stopWebcamMic() {
   if (st) st.textContent = 'Mic: OFF (video-only, volatile RAM)';
   if (truthAudio) truthAudio.textContent = 'WEBCAM AUDIO: VIDEO-ONLY (audio_available: false)';
 }
-function openWebcamModal() {
+function openWebcamModal(initialTab) {
   document.getElementById('webcam-modal').style.display = 'flex';
+  switchSentinelTab(initialTab || 'webcam');
 }
 function closeWebcamModal() {
   stopWebcamMic();
   stopWebcam();
+  stopSentinelUrlStream();
   document.getElementById('webcam-modal').style.display = 'none';
 }
 async function startWebcam() {
@@ -4555,12 +4809,9 @@ async function startWebcam() {
   try {
     _webcamStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
     video.srcObject = _webcamStream;
-    statusEl.textContent = 'Camera granted. Sending frames to /api/webcam/analyze-frame...';
+    statusEl.textContent = 'Camera granted. Streaming frames to unified engine...';
     const ctx = canvas.getContext('2d');
-    const headers = { 'Content-Type': 'application/json' };
-    if (window._SURAKSHA_API_TOKEN) {
-      headers['Authorization'] = 'Bearer ' + window._SURAKSHA_API_TOKEN;
-    }
+    const headers = _lsAuthHeaders(true);
     _webcamTimer = setInterval(async () => {
       if (_webcamInFlight || !_webcamStream || video.readyState < 2) return;
       _webcamInFlight = true;
@@ -4569,30 +4820,54 @@ async function startWebcam() {
         canvas.height = video.videoHeight || 480;
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const frame_b64 = canvas.toDataURL('image/jpeg', 0.7);
+        const sensitivity = document.getElementById('ls-sensitivity')?.value || 'medium';
+        const cooldown_s = parseFloat(document.getElementById('ls-cooldown')?.value || '8');
+        const use_motion_fallback = Boolean(document.getElementById('ls-fallback')?.checked);
+        const audio_score = _micStream ? _micRmsScore : 0.0;
+        const audio_mode = _micStream ? 'client_rms' : 'none';
         const res = await apiFetch('/api/webcam/analyze-frame', {
           method: 'POST',
           headers,
-          body: JSON.stringify({ frame_b64, audio_score: 0.0, camera_id: 'browser-webcam-0' }),
+          body: JSON.stringify({
+            frame_b64,
+            audio_score,
+            audio_mode,
+            camera_id: 'browser-webcam-0',
+            source_type: 'webcam',
+            sensitivity,
+            cooldown_s,
+            use_motion_fallback,
+          }),
         });
         const data = await res.json();
         if (!res.ok) {
           statusEl.textContent = 'ERROR HTTP ' + res.status + ': ' + (data.detail || 'Inference failed');
-        } else if (data.tier === 'MODEL_UNAVAILABLE' || data.model_available === false) {
-          statusEl.textContent = 'MODEL_UNAVAILABLE: ' + (data.error || 'Pose model unavailable');
+          renderSentinelTelemetry(data.telemetry, data.detail || 'HTTP ' + res.status);
+        } else if (data.tier === 'MODEL_UNAVAILABLE') {
+          statusEl.textContent = 'MODEL_UNAVAILABLE: Enable "Motion fallback" above or install ultralytics + yolov8n-pose.pt.';
+          renderSentinelTelemetry(data.telemetry, data.error);
         } else {
-          const incText = data.incident_id ? ' | Incident: ' + data.incident_id : '';
+          const modeTag = data.fallback_active ? 'FALLBACK' : 'POSE';
+          const cdTag = data.suppressed_by_cooldown ? ` | cooldown ${data.cooldown_remaining_s}s` : '';
+          const incText = data.incident_id ? ' | Inc: ' + data.incident_id : '';
           statusEl.textContent =
-            'Tier: ' + data.tier +
-            ' | K_t: ' + data.k_score +
-            ' | Persons: ' + data.persons_detected +
-            ' | Latency: ' + data.latency_ms + 'ms' + incText;
+            `[${modeTag}] Tier: ${data.tier} (${data.severity || 'NONE'})` +
+            ` | Score: ${data.k_score} | S: ${data.s_score}` +
+            ` | Lat: ${data.latency_ms}ms${cdTag}${incText}`;
+          renderSentinelTelemetry(data.telemetry);
+          if (data.tier === 'ALERT' || data.tier === 'ADVISORY') {
+            showSentinelBanner(data.tier, data.severity, data.reason, 'webcam', data.incident_id);
+            appendSentinelLog({ tier: data.tier, severity: data.severity, source: 'webcam', reason: data.reason, incident_id: data.incident_id });
+            _pushLiveEventToDashboard(data.event);
+          }
         }
       } catch (err) {
         statusEl.textContent = 'Transmission error: ' + err.message;
+        renderSentinelTelemetry({ detection_mode: 'error', error: err.message }, err.message);
       } finally {
         _webcamInFlight = false;
       }
-    }, 500);
+    }, 400);
   } catch (err) {
     statusEl.textContent = 'Camera access denied or unavailable: ' + err.message;
   }
@@ -4605,7 +4880,136 @@ function stopWebcam() {
   _webcamInFlight = false;
   if (_webcamStream) { _webcamStream.getTracks().forEach(t => t.stop()); _webcamStream = null; }
   if (video) { video.srcObject = null; }
-  document.getElementById('webcam-status').textContent = 'Webcam stopped.';
+  const st = document.getElementById('webcam-status');
+  if (st) st.textContent = 'Webcam stopped.';
+}
+
+async function runSentinelUrlAnalyze() {
+  const url = (document.getElementById('ls-url-input')?.value || '').trim();
+  const st = document.getElementById('ls-url-status');
+  const btn = document.getElementById('ls-url-analyze-btn');
+  if (!url) { st.textContent = 'Please paste a video URL (.mp4, .webm, .m3u8, rtsp://).'; return; }
+  const sensitivity = document.getElementById('ls-sensitivity')?.value || 'medium';
+  const cooldown_s = parseFloat(document.getElementById('ls-cooldown')?.value || '8');
+  const use_motion_fallback = Boolean(document.getElementById('ls-fallback')?.checked);
+  btn.disabled = true; btn.textContent = 'Analyzing…';
+  st.textContent = 'Fetching & analyzing video frames via unified engine (server-side, bypasses CORS)...';
+  try {
+    const res = await apiFetch('/api/video/analyze-url', {
+      method: 'POST',
+      headers: _lsAuthHeaders(true),
+      body: JSON.stringify({ url, max_frames: 60, sample_every: 8, sensitivity, cooldown_s, use_motion_fallback }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      st.textContent = `ERROR HTTP ${res.status}: ${d.detail || 'URL analysis failed'}`;
+      return;
+    }
+    if (d.status === 'URL_REJECTED' || d.status === 'PLATFORM_EXTRACTOR_UNAVAILABLE' || d.status === 'PLATFORM_DOWNLOAD_FAILED') {
+      st.innerHTML = `<span style="color:#fbbf24;">⚠ ${d.status}: ${d.reason || ''}</span><br><span style="color:#94a3b8;">${d.hint || ''}</span>`;
+      return;
+    }
+    if (d.status === 'DECODE_FAILED') {
+      st.innerHTML = `<span style="color:#f87171;">✕ DECODE_FAILED: ${d.error || 'Could not open URL'}</span><br><span style="color:#94a3b8;">Try downloading the clip and using the Local File tab.</span>`;
+      return;
+    }
+    const modeTag = d.fallback_active ? 'FALLBACK' : (d.detection_mode || 'POSE');
+    st.innerHTML = `[${modeTag}] Peak Tier: <strong>${d.peak_tier}</strong> (${d.severity}) | Peak Score: ${d.peak_k_score} | Frames: ${d.frames_analyzed} | Events: ${(d.events_emitted || []).length}${d.first_trigger_s !== null && d.first_trigger_s !== undefined ? ` | First trigger: ${d.first_trigger_s}s` : ''}`;
+    renderSentinelTelemetry(d.telemetry);
+    (d.events_emitted || []).forEach(ev => {
+      showSentinelBanner(ev.tier, ev.severity, ev.reason, 'video_url', ev.incident_id);
+      appendSentinelLog({ tier: ev.tier, severity: ev.severity, source: 'video_url', reason: ev.reason, incident_id: ev.incident_id });
+      _pushLiveEventToDashboard({
+        event_id: ev.event_id,
+        incident_id: ev.incident_id,
+        camera_id: d.camera_id || 'video-url',
+        ts_utc: new Date().toISOString(),
+        tier: ev.tier,
+        severity: ev.severity,
+        source: 'video_url',
+        reason: ev.reason,
+        gps: { lat: 28.4600, lon: 77.4952 },
+        scores: { K_t: d.peak_k_score || 0, S_t: d.peak_s_score || 0, motion: d.peak_motion_score || 0, dt_s: 0 },
+        bboxes: [],
+        latency_ms: { pipeline: (d.telemetry && d.telemetry.latency_ms) || 0, dispatch: 1 },
+      });
+    });
+  } catch (err) {
+    st.textContent = 'Error: ' + err.message;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Analyze URL';
+  }
+}
+
+function startSentinelUrlStream() {
+  const url = (document.getElementById('ls-url-input')?.value || '').trim();
+  const img = document.getElementById('ls-url-mjpeg');
+  const st = document.getElementById('ls-url-status');
+  if (!url) { st.textContent = 'Please paste a video URL (.mp4, .webm, .m3u8, rtsp://).'; return; }
+  const sensitivity = encodeURIComponent(document.getElementById('ls-sensitivity')?.value || 'medium');
+  const fallback = document.getElementById('ls-fallback')?.checked ? 'true' : 'false';
+  const cfg = window.SURAKSHA_CONFIG;
+  const relPath = `/api/video/stream-url?url=${encodeURIComponent(url)}&sensitivity=${sensitivity}&use_motion_fallback=${fallback}`;
+  const fullUrl = cfg && cfg.resolveApiUrl ? cfg.resolveApiUrl(relPath) : relPath;
+  img.style.display = 'block';
+  img.src = fullUrl;
+  img.onerror = () => {
+    st.textContent = 'Stream proxy failed to open URL (check CORS/auth/reachability, or use Local File tab).';
+  };
+  st.textContent = 'Live proxy stream active (server-side MJPEG through unified engine). Alerts appear in the dashboard feed via WebSocket.';
+}
+
+function stopSentinelUrlStream() {
+  const img = document.getElementById('ls-url-mjpeg');
+  if (img) { img.src = ''; img.style.display = 'none'; }
+}
+
+async function runSentinelUpload() {
+  const inp = document.getElementById('ls-upload-file');
+  const st = document.getElementById('ls-upload-status');
+  const btn = document.getElementById('ls-upload-btn');
+  if (!inp || !inp.files || !inp.files[0]) { st.textContent = 'Please choose a video file first.'; return; }
+  const fd = new FormData();
+  fd.append('file', inp.files[0]);
+  btn.disabled = true; btn.textContent = 'Inspecting…';
+  st.textContent = 'Uploading to auto-cleaned temp folder & running unified engine...';
+  try {
+    const res = await apiFetch('/api/video/inspect-upload', {
+      method: 'POST',
+      headers: _lsAuthHeaders(false),
+      body: fd,
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      st.textContent = `ERROR HTTP ${res.status}: ${d.detail || 'Upload failed'}`;
+      return;
+    }
+    const fi = d.frame_inspection || {};
+    st.textContent = `ID: ${d.inspection_id} | Tier: ${fi.peak_tier || 'NONE'} (${fi.severity || 'NONE'}) | Mode: ${fi.detection_mode || '—'} | Frames: ${fi.sampled_frames || 0} | Cleanup: ${d.cleanup_verified ? 'VERIFIED' : 'CHECK'}`;
+    if (fi.telemetry) renderSentinelTelemetry(fi.telemetry);
+    (fi.events_emitted || []).forEach(ev => {
+      showSentinelBanner(ev.tier, ev.severity, ev.reason, 'upload', ev.incident_id);
+      appendSentinelLog({ tier: ev.tier, severity: ev.severity, source: 'upload', reason: ev.reason, incident_id: ev.incident_id });
+      _pushLiveEventToDashboard({
+        event_id: ev.event_id,
+        incident_id: ev.incident_id,
+        camera_id: 'upload-' + d.inspection_id,
+        ts_utc: new Date().toISOString(),
+        tier: ev.tier,
+        severity: ev.severity,
+        source: 'upload',
+        reason: ev.reason,
+        gps: { lat: 28.4600, lon: 77.4952 },
+        scores: { K_t: fi.peak_k_score || 0, S_t: fi.peak_s_score || 0, motion: fi.peak_motion_score || 0, dt_s: 0 },
+        bboxes: [],
+        latency_ms: { pipeline: (fi.telemetry && fi.telemetry.latency_ms) || 0, dispatch: 1 },
+      });
+    });
+  } catch (err) {
+    st.textContent = 'Error: ' + err.message;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Inspect & Detect';
+  }
 }
 </script>
 <!-- Phase 0.21 Mission Control & Storage Transparency Modal -->
