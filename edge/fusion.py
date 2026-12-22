@@ -47,10 +47,18 @@ class FusionGate:
         gate_s: float = GATE_S,
         cooldown_s: float = COOLDOWN_S,
         escalation_delta: float = ESCALATION_DELTA,
+        advisory_k_threshold: float = ADVISORY_K_THRESHOLD,
+        advisory_k_sustain_s: float = ADVISORY_K_SUSTAIN_S,
+        advisory_s_threshold: float = ADVISORY_S_THRESHOLD,
+        advisory_s_sustain_s: float = ADVISORY_S_SUSTAIN_S,
     ):
         self.gate_s = gate_s
         self.cooldown_s = cooldown_s
         self.escalation_delta = escalation_delta
+        self.advisory_k_threshold = advisory_k_threshold
+        self.advisory_k_sustain_s = advisory_k_sustain_s
+        self.advisory_s_threshold = advisory_s_threshold
+        self.advisory_s_sustain_s = advisory_s_sustain_s
 
         self._t_k: Optional[float] = None   # wall seconds (monotonic)
         self._t_s: Optional[float] = None
@@ -64,6 +72,13 @@ class FusionGate:
         # Advisory persistence trackers
         self._k_advisory_start: Optional[float] = None
         self._s_advisory_start: Optional[float] = None
+
+    def cooldown_remaining_s(self, now_s: float) -> float:
+        """Seconds remaining in alert cooldown at monotonic time now_s."""
+        return max(0.0, round(self._cooldown_until - now_s, 3))
+
+    def in_cooldown(self, now_s: float) -> bool:
+        return now_s < self._cooldown_until
 
     def update(
         self,
@@ -134,15 +149,15 @@ class FusionGate:
         # -----------------------------------------------------------
         # ADVISORY: vision-only
         # -----------------------------------------------------------
-        if K_t >= ADVISORY_K_THRESHOLD:
+        if K_t >= self.advisory_k_threshold:
             if self._k_advisory_start is None:
                 self._k_advisory_start = now
-            elif (now - self._k_advisory_start) >= ADVISORY_K_SUSTAIN_S and not in_cooldown:
+            elif (now - self._k_advisory_start) >= self.advisory_k_sustain_s and not in_cooldown:
                 logger.info("ADVISORY (vision-only): K_t=%.2f", K_t)
                 self._k_advisory_start = None
                 return Decision(
                     tier="ADVISORY", ts_ns=ts_ns, K_t=K_t, S_t=S_t, dt_s=-1,
-                    reason=f"Vision-only: K_t={K_t:.2f} sustained {ADVISORY_K_SUSTAIN_S}s",
+                    reason=f"Vision-only: K_t={K_t:.2f} sustained {self.advisory_k_sustain_s}s",
                     track_ids=track_ids or [],
                 )
         else:
@@ -151,15 +166,15 @@ class FusionGate:
         # -----------------------------------------------------------
         # ADVISORY: audio-only
         # -----------------------------------------------------------
-        if S_t >= ADVISORY_S_THRESHOLD:
+        if S_t >= self.advisory_s_threshold:
             if self._s_advisory_start is None:
                 self._s_advisory_start = now
-            elif (now - self._s_advisory_start) >= ADVISORY_S_SUSTAIN_S and not in_cooldown:
+            elif (now - self._s_advisory_start) >= self.advisory_s_sustain_s and not in_cooldown:
                 logger.info("ADVISORY (audio-only): S_t=%.2f", S_t)
                 self._s_advisory_start = None
                 return Decision(
                     tier="ADVISORY", ts_ns=ts_ns, K_t=K_t, S_t=S_t, dt_s=-1,
-                    reason=f"Audio-only: S_t={S_t:.2f} sustained {ADVISORY_S_SUSTAIN_S}s",
+                    reason=f"Audio-only: S_t={S_t:.2f} sustained {self.advisory_s_sustain_s}s",
                     track_ids=track_ids or [],
                 )
         else:

@@ -1,4 +1,9 @@
-"""Real-time webcam frame analysis endpoint (volatile RAM only)."""
+"""Real-time webcam frame analysis endpoint (volatile RAM only).
+
+Routes frames through the unified `edge.live_engine.default_live_engine` and
+dispatches real ALERT/ADVISORY events to Mission Control, EventStore, and
+`/ws/alerts` via `api.events_bridge.dispatch_detection_event`.
+"""
 
 from __future__ import annotations
 
@@ -17,6 +22,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from api.auth_guard import verify_deployment_token
+from api.events_bridge import dispatch_detection_event
+from edge.live_engine import SENSITIVITY_PRESETS, default_live_engine
 
 logger = logging.getLogger(__name__)
 
@@ -48,9 +55,11 @@ _last_frame_stats: Dict[str, Any] = {
     "frames_dropped": 0,
     "inference_errors": 0,
     "last_tier": "NONE",
+    "last_severity": "NONE",
     "last_status": "IDLE",
     "last_k_score": 0.0,
     "last_s_score": 0.0,
+    "last_motion_score": 0.0,
     "last_latency_ms": 0.0,
     "p50_latency_ms": 0.0,
     "p95_latency_ms": 0.0,
@@ -59,8 +68,12 @@ _last_frame_stats: Dict[str, Any] = {
     "last_timestamp_utc": None,
     "audio_available": False,
     "model_available": False,
+    "fallback_active": False,
+    "detection_mode": "idle",
     "model_path": DEFAULT_MODEL_PATH,
     "last_incident_id": None,
+    "last_event_id": None,
+    "last_error": None,
 }
 
 
@@ -105,28 +118,35 @@ def _persist_incident(
     persons_detected: int,
     latency_ms: float,
     reason: str,
+    source_type: str = "webcam",
+    severity: str = "MEDIUM",
+    motion_score: float = 0.0,
+    bboxes: Optional[list] = None,
+    detection_mode: str = "yolov8_pose",
+    audio_mode: str = "none",
+    fallback_active: bool = False,
 ) -> Optional[str]:
-    """Persist a real ALERT/ADVISORY detection to Mission Control SQLite store."""
+    """Persist a real ALERT/ADVISORY detection to Mission Control SQLite store & WS."""
     if tier not in ("ALERT", "ADVISORY"):
         return None
     try:
-        from api.mission_control import IncidentCreateRequest, _default_store
-
-        req = IncidentCreateRequest(
-            alert_tier=tier,
-            category="live_webcam_detection",
-            vision_result=f"persons={persons_detected}, K_t={k_score:.4f}",
-            audio_result=f"S_t={s_score:.4f}" if s_score > 0.0 else "UNAVAILABLE",
-            audio_model_type="external_score" if s_score > 0.0 else "none",
-            fusion_decision=tier,
-            reason=reason
-            or f"Live webcam {tier}: camera={camera_id}, K_t={k_score:.4f}, S_t={s_score:.4f}",
-            missing_modalities=[] if s_score > 0.0 else ["audio"],
+        res = dispatch_detection_event(
+            camera_id=camera_id,
+            tier=tier,
+            source_type=source_type,
+            severity=severity,
+            k_score=k_score,
+            s_score=s_score,
+            motion_score=motion_score,
+            persons_detected=persons_detected,
+            bboxes=bboxes,
             latency_ms=latency_ms,
-            is_simulated=False,
+            reason=reason,
+            detection_mode=detection_mode,
+            audio_mode=audio_mode,
+            fallback_active=fallback_active,
         )
-        inc = _default_store.create_incident(req)
-        return str(inc["incident_id"])
+        return res.get("incident_id")
     except Exception as exc:
         logger.error("Failed to persist webcam incident: %s", exc)
         return None
@@ -136,16 +156,6 @@ def _is_model_available(pose: Any) -> bool:
     if hasattr(pose, "is_available"):
         return bool(pose.is_available)
     return getattr(pose, "_model", None) is not None
-
-
-def _extract_k_score(k_res: Any) -> float:
-    if k_res is None:
-        return 0.0
-    if hasattr(k_res, "K_t"):
-        return float(k_res.K_t)
-    if hasattr(k_res, "k_t"):
-        return float(k_res.k_t)
-    return 0.0
 
 
 @router.get("/status")
@@ -163,8 +173,53 @@ def webcam_status() -> Dict[str, Any]:
             "p50_latency_ms": _last_frame_stats.get("p50_latency_ms", 0.0),
             "p95_latency_ms": _last_frame_stats.get("p95_latency_ms", 0.0),
             "stats": dict(_last_frame_stats),
+            "engine_config": default_live_engine.get_config(),
             "latency_percentiles": compute_latency_percentiles(lats),
         }
+
+
+@router.get("/telemetry")
+def webcam_telemetry(camera_id: Optional[str] = None) -> Dict[str, Any]:
+    """Return latest per-source debug telemetry from the unified engine."""
+    tel = default_live_engine.get_telemetry(camera_id=camera_id)
+    sources = ({camera_id: tel} if tel else {}) if camera_id is not None else tel
+    return {
+        "config": default_live_engine.get_config(),
+        "sources": sources,
+        "stats": dict(_last_frame_stats),
+    }
+
+
+class EngineConfigIn(BaseModel):
+    sensitivity: Optional[str] = None
+    k_threshold: Optional[float] = None
+    s_threshold: Optional[float] = None
+    cooldown_s: Optional[float] = None
+
+
+@router.get("/config")
+def get_engine_config() -> Dict[str, Any]:
+    return {
+        "config": default_live_engine.get_config(),
+        "presets": list(SENSITIVITY_PRESETS.keys()),
+    }
+
+
+@router.post("/config")
+def update_engine_config(body: EngineConfigIn) -> Dict[str, Any]:
+    """Update default live-detection sensitivity, thresholds, and cooldown."""
+    if body.sensitivity is not None and body.sensitivity.lower() not in SENSITIVITY_PRESETS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown sensitivity '{body.sensitivity}'. Valid: {', '.join(SENSITIVITY_PRESETS)}",
+        )
+    updated = default_live_engine.configure(
+        sensitivity=body.sensitivity,
+        k_threshold=body.k_threshold,
+        s_threshold=body.s_threshold,
+        cooldown_s=body.cooldown_s,
+    )
+    return {"status": "ok", "config": updated}
 
 
 def compute_latency_percentiles(samples_ms: list[float]) -> Dict[str, Any]:
@@ -173,8 +228,6 @@ def compute_latency_percentiles(samples_ms: list[float]) -> Dict[str, Any]:
     Rejects negative, NaN, and infinite values. Returns INSUFFICIENT_SAMPLE_SIZE
     when fewer than 2 valid samples exist.
     """
-    import math
-
     valid = sorted(
         float(v) for v in samples_ms if math.isfinite(v) and v >= 0.0
     )
@@ -193,6 +246,7 @@ def compute_latency_percentiles(samples_ms: list[float]) -> Dict[str, Any]:
 @router.post("/reset-session")
 def reset_webcam_session() -> Dict[str, Any]:
     """Reset webcam session metrics and latency samples for a fresh session."""
+    default_live_engine.reset_source()
     with _stream_lock:
         _latencies_ms.clear()
         _input_ts.clear()
@@ -201,13 +255,17 @@ def reset_webcam_session() -> Dict[str, Any]:
         _last_frame_stats["frames_processed"] = 0
         _last_frame_stats["frames_dropped"] = 0
         _last_frame_stats["inference_errors"] = 0
+        _last_frame_stats["last_tier"] = "NONE"
+        _last_frame_stats["last_severity"] = "NONE"
         _last_frame_stats["last_k_score"] = None
+        _last_frame_stats["last_motion_score"] = 0.0
         _last_frame_stats["last_latency_ms"] = None
         _last_frame_stats["p50_latency_ms"] = 0.0
         _last_frame_stats["p95_latency_ms"] = 0.0
         _last_frame_stats["input_fps"] = 0.0
         _last_frame_stats["processed_fps"] = 0.0
         _last_frame_stats["last_timestamp_utc"] = None
+        _last_frame_stats["last_error"] = None
     return {"status": "reset", "latency_percentiles": compute_latency_percentiles([])}
 
 
@@ -215,11 +273,18 @@ class WebcamFrameIn(BaseModel):
     frame_b64: str
     audio_score: float = 0.0
     camera_id: str = "webcam-0"
+    source_type: str = "webcam"
+    sensitivity: Optional[str] = None
+    use_motion_fallback: bool = False
+    k_threshold: Optional[float] = None
+    s_threshold: Optional[float] = None
+    cooldown_s: Optional[float] = None
+    audio_mode: str = "none"
 
 
 @router.post("/analyze-frame")
 def analyze_webcam_frame(body: WebcamFrameIn) -> Dict[str, Any]:
-    """Decode a base64 JPEG frame in volatile RAM and run pose + kinematics + fusion."""
+    """Decode a base64 JPEG frame in volatile RAM and run the unified detection engine."""
     t0 = time.perf_counter()
     now_mono = time.monotonic()
     with _stream_lock:
@@ -234,6 +299,7 @@ def analyze_webcam_frame(body: WebcamFrameIn) -> Dict[str, Any]:
         with _stream_lock:
             _last_frame_stats["frames_dropped"] += 1
             _last_frame_stats["last_status"] = "DEPENDENCY_UNAVAILABLE"
+            _last_frame_stats["last_error"] = str(exc)
         raise HTTPException(
             status_code=501,
             detail=f"Webcam inference requires local cv2/ultralytics/torch ({exc}).",
@@ -248,69 +314,51 @@ def analyze_webcam_frame(body: WebcamFrameIn) -> Dict[str, Any]:
         with _stream_lock:
             _last_frame_stats["frames_dropped"] += 1
             _last_frame_stats["last_status"] = "INVALID_FRAME"
+            _last_frame_stats["last_error"] = str(exc)
         raise HTTPException(status_code=400, detail=f"Invalid image payload: {exc}")
 
     if frame is None:
         with _stream_lock:
             _last_frame_stats["frames_dropped"] += 1
             _last_frame_stats["last_status"] = "INVALID_FRAME"
+            _last_frame_stats["last_error"] = "Could not decode image frame"
         raise HTTPException(status_code=400, detail="Could not decode image frame")
 
     try:
         pose, kin, fusion = _get_or_create_pipeline(body.camera_id)
     except ImportError as exc:
-        with _stream_lock:
-            _last_frame_stats["frames_dropped"] += 1
-            _last_frame_stats["model_available"] = False
-            _last_frame_stats["last_status"] = "MODEL_UNAVAILABLE"
-            _last_frame_stats["last_tier"] = "MODEL_UNAVAILABLE"
-        raise HTTPException(
-            status_code=501,
-            detail=f"Webcam inference requires local cv2/ultralytics/torch ({exc}).",
-        )
+        if not body.use_motion_fallback:
+            with _stream_lock:
+                _last_frame_stats["frames_dropped"] += 1
+                _last_frame_stats["model_available"] = False
+                _last_frame_stats["last_status"] = "MODEL_UNAVAILABLE"
+                _last_frame_stats["last_tier"] = "MODEL_UNAVAILABLE"
+                _last_frame_stats["last_error"] = str(exc)
+            raise HTTPException(
+                status_code=501,
+                detail=f"Webcam inference requires local cv2/ultralytics/torch ({exc}).",
+            )
+        pose, kin, fusion = None, None, None
 
     ts_utc = datetime.now(timezone.utc).isoformat()
-    if not _is_model_available(pose):
-        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        with _stream_lock:
-            _last_frame_stats["frames_dropped"] += 1
-            _last_frame_stats["model_available"] = False
-            _last_frame_stats["last_status"] = "MODEL_UNAVAILABLE"
-            _last_frame_stats["last_tier"] = "MODEL_UNAVAILABLE"
-            _last_frame_stats["last_latency_ms"] = latency_ms
-            _last_frame_stats["last_timestamp_utc"] = ts_utc
-        return {
-            "camera_id": body.camera_id,
-            "status": "MODEL_UNAVAILABLE",
-            "tier": "MODEL_UNAVAILABLE",
-            "model_available": False,
-            "error": "Pose model is unavailable; refusing to report a safe result.",
-            "k_score": None,
-            "s_score": round(max(0.0, min(1.0, float(body.audio_score))), 4),
-            "persons_detected": 0,
-            "incident_id": None,
-            "latency_ms": latency_ms,
-            "timestamp_utc": ts_utc,
-            "audio_available": bool(body.audio_score > 0.0),
-            "privacy_note": "volatile_ram_only",
-        }
+    model_avail = pose is not None and _is_model_available(pose)
 
-    ts_ns = time.monotonic_ns()
     try:
-        poses = pose.predict(frame, ts_ns)
-        k_res = kin.update(poses, ts_ns) if poses else None
-        k_score = _extract_k_score(k_res)
-        s_score = max(0.0, min(1.0, float(body.audio_score)))
-        k_flag = bool(getattr(kin, "flag", False)) or bool(k_score >= 0.62)
-        s_flag = bool(s_score >= 0.70)
-        track_ids = [int(getattr(t, "track_id", -1)) for t in (poses or [])]
-        decision = fusion.update(
-            k_flag=k_flag,
-            s_flag=s_flag,
-            K_t=k_score,
-            S_t=s_score,
-            ts_ns=ts_ns,
-            track_ids=track_ids,
+        result = default_live_engine.process_frame(
+            frame,
+            camera_id=body.camera_id,
+            source_type=body.source_type,
+            pose=pose,
+            kin=kin,
+            fusion=fusion,
+            audio_score=body.audio_score,
+            audio_mode=body.audio_mode if body.audio_score > 0.0 else "none",
+            use_motion_fallback=body.use_motion_fallback,
+            sensitivity=body.sensitivity,
+            k_threshold=body.k_threshold,
+            s_threshold=body.s_threshold,
+            cooldown_s=body.cooldown_s,
+            model_available=model_avail,
         )
     except Exception as exc:
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -322,62 +370,92 @@ def analyze_webcam_frame(body: WebcamFrameIn) -> Dict[str, Any]:
             _last_frame_stats["last_tier"] = "ERROR"
             _last_frame_stats["last_latency_ms"] = latency_ms
             _last_frame_stats["last_timestamp_utc"] = ts_utc
+            _last_frame_stats["last_error"] = str(exc)
         raise HTTPException(
             status_code=500,
             detail=f"Webcam inference failed: {exc}",
         )
 
-    latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-    persons_detected = len(poses) if poses else 0
-    incident_id = _persist_incident(
-        camera_id=body.camera_id,
-        tier=decision.tier,
-        k_score=k_score,
-        s_score=s_score,
-        persons_detected=persons_detected,
-        latency_ms=latency_ms,
-        reason=getattr(decision, "reason", ""),
-    )
+    if result["status"] == "MODEL_UNAVAILABLE":
+        with _stream_lock:
+            _last_frame_stats["frames_dropped"] += 1
+            _last_frame_stats["model_available"] = False
+            _last_frame_stats["fallback_active"] = False
+            _last_frame_stats["detection_mode"] = "model_unavailable"
+            _last_frame_stats["last_status"] = "MODEL_UNAVAILABLE"
+            _last_frame_stats["last_tier"] = "MODEL_UNAVAILABLE"
+            _last_frame_stats["last_latency_ms"] = result["latency_ms"]
+            _last_frame_stats["last_timestamp_utc"] = result["timestamp_utc"]
+            _last_frame_stats["last_error"] = result.get("error")
+        result["incident_id"] = None
+        result["event_id"] = None
+        return result
 
+    incident_id: Optional[str] = None
+    event_id: Optional[str] = None
+    emitted_event: Optional[Dict[str, Any]] = None
+    if result["tier"] in ("ALERT", "ADVISORY"):
+        dispatched = dispatch_detection_event(
+            camera_id=body.camera_id,
+            tier=result["tier"],
+            source_type=body.source_type,
+            severity=result.get("severity", "MEDIUM"),
+            k_score=float(result.get("k_score") or 0.0),
+            s_score=float(result.get("s_score") or 0.0),
+            motion_score=float(result.get("motion_score") or 0.0),
+            persons_detected=int(result.get("persons_detected") or 0),
+            bboxes=result.get("bboxes") or [],
+            latency_ms=float(result.get("latency_ms") or 0.0),
+            reason=result.get("reason", ""),
+            detection_mode=result.get("detection_mode", "yolov8_pose"),
+            audio_mode=result.get("audio_mode", "none"),
+            fallback_active=bool(result.get("fallback_active", False)),
+        )
+        incident_id = dispatched.get("incident_id")
+        event_id = dispatched.get("event_id")
+        emitted_event = dispatched.get("event")
+
+    latency_ms = float(result["latency_ms"])
     with _stream_lock:
         _latencies_ms.append(latency_ms)
         _processed_ts.append(time.monotonic())
         lat_list = list(_latencies_ms)
         _last_frame_stats["frames_processed"] += 1
-        _last_frame_stats["model_available"] = True
+        _last_frame_stats["model_available"] = bool(result["model_available"])
+        _last_frame_stats["fallback_active"] = bool(result["fallback_active"])
+        _last_frame_stats["detection_mode"] = result["detection_mode"]
         _last_frame_stats["last_status"] = "OK"
-        _last_frame_stats["last_tier"] = decision.tier
-        _last_frame_stats["last_k_score"] = round(k_score, 4)
-        _last_frame_stats["last_s_score"] = round(s_score, 4)
+        _last_frame_stats["last_tier"] = result["tier"]
+        _last_frame_stats["last_severity"] = result.get("severity", "NONE")
+        _last_frame_stats["last_k_score"] = result["k_score"]
+        _last_frame_stats["last_s_score"] = result["s_score"]
+        _last_frame_stats["last_motion_score"] = result.get("motion_score", 0.0)
         _last_frame_stats["last_latency_ms"] = latency_ms
         _last_frame_stats["p50_latency_ms"] = _percentile(lat_list, 50)
         _last_frame_stats["p95_latency_ms"] = _percentile(lat_list, 95)
         _last_frame_stats["processed_fps"] = _compute_fps(_processed_ts)
-        _last_frame_stats["last_timestamp_utc"] = ts_utc
-        _last_frame_stats["audio_available"] = bool(s_score > 0.0)
+        _last_frame_stats["last_timestamp_utc"] = result["timestamp_utc"]
+        _last_frame_stats["audio_available"] = bool(result["audio_available"])
+        _last_frame_stats["last_error"] = None
         if incident_id:
             _last_frame_stats["last_incident_id"] = incident_id
+        if event_id:
+            _last_frame_stats["last_event_id"] = event_id
 
-    return {
-        "camera_id": body.camera_id,
-        "status": "OK",
-        "tier": decision.tier,
-        "model_available": True,
-        "k_score": round(k_score, 4),
-        "s_score": round(s_score, 4),
-        "persons_detected": persons_detected,
-        "incident_id": incident_id,
-        "latency_ms": latency_ms,
-        "timestamp_utc": ts_utc,
-        "audio_available": bool(s_score > 0.0),
-        "reason": getattr(decision, "reason", ""),
-        "privacy_note": "volatile_ram_only",
-    }
+    result["incident_id"] = incident_id
+    result["event_id"] = event_id
+    if emitted_event is not None:
+        result["event"] = {k: v for k, v in emitted_event.items() if not k.startswith("_")}
+    return result
 
 
 @router.get("/stream")
-def stream_local_webcam(camera: int = 0) -> StreamingResponse:
-    """Stream local OpenCV webcam as MJPEG with live pose + kinematics + fusion overlay."""
+def stream_local_webcam(
+    camera: int = 0,
+    sensitivity: str = "medium",
+    use_motion_fallback: bool = True,
+) -> StreamingResponse:
+    """Stream local OpenCV webcam as MJPEG through the unified detection engine."""
     global _active_stream_camera
     try:
         import cv2
@@ -406,91 +484,83 @@ def stream_local_webcam(camera: int = 0) -> StreamingResponse:
             detail=f"Camera index {camera} could not be opened on this host.",
         )
 
+    pose, kin, fusion = None, None, None
     try:
         pose, kin, fusion = _get_or_create_pipeline(f"stream-{camera}")
     except Exception as exc:
-        cap.release()
-        with _stream_lock:
-            if _active_stream_camera == camera:
-                _active_stream_camera = None
-        raise HTTPException(status_code=501, detail=f"Pipeline init failed: {exc}")
+        if not use_motion_fallback:
+            cap.release()
+            with _stream_lock:
+                if _active_stream_camera == camera:
+                    _active_stream_camera = None
+            raise HTTPException(status_code=501, detail=f"Pipeline init failed: {exc}")
 
     def _gen():
         global _active_stream_camera
+        cam_id = f"stream-{camera}"
         try:
             while True:
-                t_frame = time.perf_counter()
                 ok, frame = cap.read()
                 if not ok:
                     break
-                ts_ns = time.monotonic_ns()
-                if not _is_model_available(pose):
-                    tier = "MODEL_UNAVAILABLE"
-                    k_score = 0.0
-                    cv2.putText(
-                        frame,
-                        "SurakshaEdge | MODEL_UNAVAILABLE",
-                        (16, 36),
-                        cv2.FONT_HERSHEY_SIMPLEX,
-                        0.8,
-                        (0, 165, 255),
-                        2,
+                result = default_live_engine.process_frame(
+                    frame,
+                    camera_id=cam_id,
+                    source_type="webcam",
+                    pose=pose,
+                    kin=kin,
+                    fusion=fusion,
+                    use_motion_fallback=use_motion_fallback,
+                    sensitivity=sensitivity,
+                )
+                tier = result["tier"]
+                score = result.get("k_score") if result.get("k_score") is not None else 0.0
+                mode_tag = "FALLBACK" if result.get("fallback_active") else "POSE"
+                color = (0, 0, 255) if tier == "ALERT" else ((0, 165, 255) if tier == "ADVISORY" else (0, 255, 0))
+                for box in result.get("bboxes") or []:
+                    x1, y1, x2, y2 = [int(v) for v in box[:4]]
+                    cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
+                cv2.putText(
+                    frame,
+                    f"SurakshaEdge [{mode_tag}] | {tier} | S={score:.2f}",
+                    (16, 36),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.75,
+                    color,
+                    2,
+                )
+                if tier in ("ALERT", "ADVISORY"):
+                    dispatch_detection_event(
+                        camera_id=cam_id,
+                        tier=tier,
+                        source_type="webcam",
+                        severity=result.get("severity", "MEDIUM"),
+                        k_score=float(score),
+                        s_score=float(result.get("s_score") or 0.0),
+                        motion_score=float(result.get("motion_score") or 0.0),
+                        persons_detected=int(result.get("persons_detected") or 0),
+                        bboxes=result.get("bboxes") or [],
+                        latency_ms=float(result.get("latency_ms") or 0.0),
+                        reason=result.get("reason", ""),
+                        detection_mode=result.get("detection_mode", "yolov8_pose"),
+                        fallback_active=bool(result.get("fallback_active", False)),
                     )
-                else:
-                    poses = pose.predict(frame, ts_ns)
-                    k_res = kin.update(poses, ts_ns) if poses else None
-                    k_score = _extract_k_score(k_res)
-                    decision = fusion.update(
-                        k_flag=bool(getattr(kin, "flag", False)) or bool(k_score >= 0.62),
-                        s_flag=False,
-                        K_t=k_score,
-                        S_t=0.0,
-                        ts_ns=ts_ns,
-                    )
-                    tier = decision.tier
-                    color = (0, 0, 255) if tier == "ALERT" else (0, 255, 0)
-                    cv2.putText(
-                        frame,
-                        f"SurakshaEdge | {tier} | K={k_score:.2f}",
-                        (16, 36),
-                        cv2.FONT_HERSHEY_SIMPLEX,
-                        0.8,
-                        color,
-                        2,
-                    )
-                    if tier in ("ALERT", "ADVISORY"):
-                        _persist_incident(
-                            camera_id=f"stream-{camera}",
-                            tier=tier,
-                            k_score=k_score,
-                            s_score=0.0,
-                            persons_detected=len(poses) if poses else 0,
-                            latency_ms=round((time.perf_counter() - t_frame) * 1000.0, 2),
-                            reason=getattr(decision, "reason", ""),
-                        )
-                latency_ms = round((time.perf_counter() - t_frame) * 1000.0, 2)
-                model_avail = _is_model_available(pose)
                 with _stream_lock:
-                    _latencies_ms.append(latency_ms)
+                    _latencies_ms.append(float(result["latency_ms"]))
                     lat_list = list(_latencies_ms)
-                    if model_avail:
-                        _last_frame_stats["frames_processed"] += 1
-                        _last_frame_stats["last_status"] = "OK"
-                        _last_frame_stats["last_k_score"] = round(k_score, 4)
-                    else:
-                        _last_frame_stats["frames_dropped"] += 1
-                        _last_frame_stats["last_status"] = "MODEL_UNAVAILABLE"
-                        _last_frame_stats["last_k_score"] = None
+                    _last_frame_stats["frames_processed"] += 1
+                    _last_frame_stats["last_status"] = result["status"]
                     _last_frame_stats["last_tier"] = tier
-                    _last_frame_stats["last_s_score"] = 0.0
-                    _last_frame_stats["last_latency_ms"] = latency_ms
+                    _last_frame_stats["last_severity"] = result.get("severity", "NONE")
+                    _last_frame_stats["last_k_score"] = result["k_score"]
+                    _last_frame_stats["last_motion_score"] = result.get("motion_score", 0.0)
+                    _last_frame_stats["last_latency_ms"] = result["latency_ms"]
                     _last_frame_stats["p50_latency_ms"] = _percentile(lat_list, 50)
                     _last_frame_stats["p95_latency_ms"] = _percentile(lat_list, 95)
-                    _last_frame_stats["last_timestamp_utc"] = datetime.now(
-                        timezone.utc
-                    ).isoformat()
-                    _last_frame_stats["audio_available"] = False
-                    _last_frame_stats["model_available"] = model_avail
+                    _last_frame_stats["last_timestamp_utc"] = result["timestamp_utc"]
+                    _last_frame_stats["model_available"] = bool(result["model_available"])
+                    _last_frame_stats["fallback_active"] = bool(result["fallback_active"])
+                    _last_frame_stats["detection_mode"] = result["detection_mode"]
                 ok_jpg, buf = cv2.imencode(".jpg", frame)
                 if not ok_jpg:
                     continue

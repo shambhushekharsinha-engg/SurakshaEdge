@@ -44,6 +44,11 @@ _start_time: float = time.time()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Capture running loop for thread-safe WS broadcasts from sync/worker endpoints
+    from api.events_bridge import register_event_loop
+
+    register_event_loop(asyncio.get_running_loop())
+
     # Load camera config if available
     cfg_path = os.environ.get("SURAKSHA_CONFIG", "configs/demo.yaml")
     if Path(cfg_path).exists():
@@ -235,11 +240,34 @@ async def root():
     dashboard_path = Path(__file__).parent.parent / "dashboard" / "index.html"
     if dashboard_path.exists():
         content = dashboard_path.read_text(encoding="utf-8")
+        # Override hardcoded remote frontend config when served directly by this API
+        # so local/same-origin deployments talk to this server via config.js defaults.
+        import re
+        api_base = os.environ.get("API_BASE_URL", "").strip()
+        ws_url = os.environ.get("WS_URL", "").strip()
+        if api_base or ws_url:
+            injected_cfg = f"window.__SURAKSHA_CONFIG__ = {json.dumps({'API_BASE_URL': api_base, 'WS_URL': ws_url})};"
+        else:
+            injected_cfg = "window.__SURAKSHA_CONFIG__ = {};"
+        content = re.sub(
+            r"window\.__SURAKSHA_CONFIG__\s*=\s*\{[^}]*\};",
+            injected_cfg,
+            content,
+            count=1,
+        )
         map_token = os.environ.get("SURAKSHA_MAPBOX_TOKEN", "").strip()
         if map_token:
             content = content.replace("window._ENV_MAP_TOKEN = '';", f"window._ENV_MAP_TOKEN = '{map_token}';")
         return HTMLResponse(content=content)
     return HTMLResponse(content="<h1>SurakshaEdge API</h1><p>Dashboard not found. Open /docs for API.</p>")
+
+
+@app.get("/config.js", include_in_schema=False)
+async def frontend_config_js():
+    p = Path(__file__).parent.parent / "dashboard" / "config.js"
+    if p.exists():
+        return Response(content=p.read_text(encoding="utf-8"), media_type="application/javascript")
+    return Response(status_code=404)
 
 
 @app.get("/manifest.json", include_in_schema=False)
@@ -426,121 +454,46 @@ async def simulate(sim: SimulateIn, token: str = Depends(require_token)):
 @app.post("/inspect-url")
 async def inspect_video_url(body: InspectUrlIn) -> Dict[str, Any]:
     """
-    Download/open a public video URL (.mp4, YouTube, RTSP) and run SurakshaEdge
-    pose + kinematics + audio + fusion evaluation locally, returning peak scores.
-    Requires local/edge dependencies (cv2, ultralytics, torch, and yt-dlp/ffmpeg for YouTube).
+    Analyze a public video URL (.mp4, .webm, .m3u8, YouTube, RTSP) through the
+    unified SurakshaEdge detection & alert/advisory engine.
+    Falls back cleanly to motion heuristic analysis when YOLOv8-Pose is absent,
+    and returns structured guidance for watch-page/CORS constraints.
     """
-    import shutil
-    import subprocess  # nosec B404
-    import tempfile
-    import urllib.parse
+    from api.url_safety import validate_and_classify_url
+    from api.video_upload import AnalyzeUrlIn, analyze_video_url
 
-    url = body.url.strip()
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme not in ("http", "https", "rtsp"):
-        raise HTTPException(status_code=400, detail="Only http, https, or rtsp URLs are supported")
-
-    try:
-        import cv2
-
-        from surakshaedge.edge.audio import HOP_S, SAMPLE_RATE, AudioScorer
-        from surakshaedge.edge.fusion import FusionGate
-        from surakshaedge.edge.kinematics import KinematicsEngine
-        from surakshaedge.edge.pose import PoseEstimator
-        from surakshaedge.eval.run_eval import _load_audio_chunks
-    except ImportError as exc:
+    check = validate_and_classify_url(body.url.strip())
+    if not check.allowed:
         raise HTTPException(
-            status_code=501,
-            detail=(
-                f"Live video inference requires local/edge dependencies ({exc}). "
-                "Hosted Render free tier runs in simulation mode only."
-            ),
+            status_code=400,
+            detail=f"{check.classification}: {check.reason}. {check.hint}".strip(),
         )
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmp = Path(tmpdir)
-        video_path = tmp / "clip.mp4"
-        wav_path = tmp / "clip.wav"
-        source_arg = url
-
-        if "youtube.com" in parsed.netloc or "youtu.be" in parsed.netloc:
-            yt_dlp = shutil.which("yt-dlp")
-            if not yt_dlp:
-                raise HTTPException(status_code=501, detail="yt-dlp is not installed on this server")
-            proc = subprocess.run(  # nosec B603
-                [yt_dlp, "-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]", "-o", str(video_path), url],
-                capture_output=True, text=True, timeout=60,
-            )
-            if proc.returncode != 0 or not video_path.exists():
-                raise HTTPException(status_code=400, detail="Could not download YouTube URL")
-            source_arg = str(video_path)
-
-        ffmpeg = shutil.which("ffmpeg")
-        if ffmpeg and source_arg == str(video_path):
-            subprocess.run(  # nosec B603
-                [ffmpeg, "-y", "-i", source_arg, "-ar", "16000", "-ac", "1", str(wav_path)],
-                capture_output=True, timeout=30,
-            )
-
-        cap = cv2.VideoCapture(source_arg)
-        if not cap.isOpened():
-            raise HTTPException(status_code=400, detail="Could not open video stream")
-
-        fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-        pose = PoseEstimator(model_path="models/yolov8n-pose.pt", imgsz=640, device="cpu")
-        kinematics = KinematicsEngine()
-        audio_model = "models/audio_cnn.onnx" if Path("models/audio_cnn.onnx").exists() else None
-        audio_scorer = AudioScorer(model_path=audio_model)
-        gate = FusionGate()
-        audio_chunks = _load_audio_chunks(wav_path, SAMPLE_RATE, HOP_S)
-
-        frame_count = 0
-        audio_idx = 0
-        S_t = 0.0
-        peak_kt = 0.0
-        peak_st = 0.0
-        best_tier = "NONE"
-        trigger_s = None
-
-        try:
-            while cap.isOpened() and frame_count < body.max_frames:
-                ret, img = cap.read()
-                if not ret:
-                    break
-                elapsed_s = frame_count / fps
-                ts_ns = int(elapsed_s * 1e9)
-                while audio_idx < len(audio_chunks) and (audio_idx + 1) * HOP_S <= elapsed_s + 1e-6:
-                    sscore = audio_scorer.update(audio_chunks[audio_idx], int((audio_idx + 1) * HOP_S * 1e9))
-                    if sscore is not None:
-                        S_t = sscore.S_t
-                        peak_st = max(peak_st, S_t)
-                    audio_idx += 1
-
-                tracks = pose.predict(img, ts_ns)
-                kscore = kinematics.update(tracks, ts_ns)
-                peak_kt = max(peak_kt, kscore.K_t)
-                decision = gate.update(kinematics.flag, audio_scorer.flag, kscore.K_t, S_t, ts_ns)
-                if decision.tier == "ALERT":
-                    best_tier = "ALERT"
-                    trigger_s = round(elapsed_s, 2)
-                    break
-                if decision.tier == "ADVISORY" and best_tier == "NONE":
-                    best_tier = "ADVISORY"
-                    trigger_s = round(elapsed_s, 2)
-                frame_count += 1
-        finally:
-            cap.release()
-
-        return {
-            "status": "ok",
-            "url": url,
-            "frames_analyzed": frame_count,
-            "detected_tier": best_tier,
-            "peak_K_t": round(peak_kt, 3),
-            "peak_S_t": round(peak_st, 3),
-            "trigger_s": trigger_s,
-            "audio_mode": audio_scorer.mode,
-        }
+    result = analyze_video_url(
+        AnalyzeUrlIn(
+            url=body.url.strip(),
+            max_frames=min(body.max_frames, 300),
+            sample_every=10,
+            use_motion_fallback=True,
+        )
+    )
+    return {
+        "status": result.get("status", "ok"),
+        "url": body.url.strip(),
+        "frames_analyzed": result.get("frames_analyzed", 0),
+        "detected_tier": result.get("peak_tier", "NONE"),
+        "severity": result.get("severity", "NONE"),
+        "peak_K_t": result.get("peak_k_score", 0.0),
+        "peak_S_t": result.get("peak_s_score", 0.0),
+        "peak_motion": result.get("peak_motion_score", 0.0),
+        "trigger_s": result.get("first_trigger_s"),
+        "detection_mode": result.get("detection_mode"),
+        "model_available": result.get("model_available", False),
+        "fallback_active": result.get("fallback_active", False),
+        "audio_mode": result.get("audio_mode", "none"),
+        "events_emitted": result.get("events_emitted", []),
+        "hint": result.get("hint", ""),
+        "telemetry": result.get("telemetry", {}),
+    }
 
 
 # ---------------------------------------------------------------------------
